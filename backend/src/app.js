@@ -68,6 +68,20 @@ app.use(
   })
 );
 
+/**
+ * Every preflight ends here, allowed or not.
+ *
+ * When the CORS layer declines an origin it calls next() rather than
+ * responding, so the OPTIONS request carried on into the router and came back
+ * as "401 Authentication token is missing" - which sends whoever is debugging
+ * it hunting for a credentials problem that does not exist. A preflight carries
+ * no credentials by design and must never reach authentication.
+ *
+ * A refused origin still gets 204 with no Access-Control-Allow-Origin header,
+ * so the browser blocks the real request exactly as it should.
+ */
+app.options(/.*/, (_req, res) => res.sendStatus(204));
+
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
