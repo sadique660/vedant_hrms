@@ -50,6 +50,25 @@ function dedupe(values) {
   return [...new Set(values.filter(Boolean))];
 }
 
+/**
+ * Browser origins allowed when CORS_ORIGINS is not set.
+ *
+ * The deployed web portal is listed by name rather than left to configuration.
+ * Relying on an environment variable meant that forgetting it produced a bare
+ * "blocked by CORS policy" in the browser and a working-looking server, and the
+ * only way to tell the two apart was to read response headers by hand.
+ *
+ * These are specific known origins, not a wildcard: `credentials: true` is set
+ * on the CORS middleware, so reflecting arbitrary origins would let any site
+ * make authenticated requests with a signed-in user's refresh cookie.
+ *
+ * Setting CORS_ORIGINS replaces this list entirely.
+ */
+const DEFAULT_CORS_ORIGINS = [
+  'http://localhost:3000',
+  'https://vedant-hrms-1.onrender.com',
+];
+
 const nodeEnv = read('NODE_ENV', { fallback: 'development' });
 const isProduction = nodeEnv === 'production';
 
@@ -95,7 +114,7 @@ const env = {
      * browser with nothing on the server to explain it.
      */
     corsOrigins: dedupe([
-      ...readList('CORS_ORIGINS', ['http://localhost:3000']),
+      ...readList('CORS_ORIGINS', DEFAULT_CORS_ORIGINS),
       read('CLIENT_URL', { fallback: 'http://localhost:3000' }).replace(/\/$/, ''),
     ]),
     /// Consecutive failed logins before the account is temporarily locked.
