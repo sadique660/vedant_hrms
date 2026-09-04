@@ -7,7 +7,7 @@ import axios, {
 import type { ApiErrorBody, ApiResponse, LoginResponse } from "@/types";
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1";
+  process.env.NEXT_PUBLIC_API_URL ?? "https://hrms-backend-wam8.onrender.com/api/v1";
 
 const ACCESS_TOKEN_KEY = "vh_access_token";
 const REFRESH_TOKEN_KEY = "vh_refresh_token";
