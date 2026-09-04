@@ -32,10 +32,35 @@ app.use(
 app.use(
   cors({
     origin(origin, callback) {
-      // Allow same-origin/non-browser callers (curl, server components, health checks).
+      // Allow same-origin/non-browser callers (curl, server components, health
+      // checks) and the mobile app, none of which send an Origin header.
       if (!origin) return callback(null, true);
       if (env.security.corsOrigins.includes(origin)) return callback(null, true);
-      return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+
+      /**
+       * A refused origin is logged with the list it was checked against.
+       *
+       * The browser only ever reports "no Access-Control-Allow-Origin header",
+       * which says nothing about why. Without this line the deployed frontend
+       * being missing from CORS_ORIGINS looks identical to the API being down,
+       * and the only clue is in a console the operator cannot see.
+       */
+      logger.warn(
+        `CORS refused origin "${origin}". Allowed: ${env.security.corsOrigins.join(', ') || '(none)'}. ` +
+          'Add it to CORS_ORIGINS or set CLIENT_URL.'
+      );
+
+      /**
+       * Refuse by omitting the header, not by throwing.
+       *
+       * Throwing here propagates into the error handler and answers with a 500,
+       * so a configuration mistake reads in the browser as "the server is
+       * broken" and fills the logs with server errors for what is really a
+       * rejected origin. `false` lets the request proceed without the CORS
+       * header, which is the honest answer: the browser blocks it, the server
+       * stayed healthy.
+       */
+      return callback(null, false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

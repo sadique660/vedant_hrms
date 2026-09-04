@@ -11,17 +11,33 @@ import * as Device from 'expo-device';
 /** The Android emulator's fixed alias for the machine hosting it. */
 const EMULATOR_HOST = '10.0.2.2';
 
+/** The default when nothing is configured: the deployed API. */
+const FALLBACK_API_URL = 'https://hrms-backend-wam8.onrender.com/api/v1';
+
+/**
+ * Hosts that mean "the machine running this app", and therefore need rewriting
+ * inside an emulator. Anything else - a real domain - is left alone.
+ */
+function isDeveloperHost(host: string): boolean {
+  if (host === 'localhost' || host === '127.0.0.1') return true;
+  // RFC1918 private ranges: 10.x, 192.168.x, and 172.16-31.x
+  if (/^10\./.test(host) || /^192\.168\./.test(host)) return true;
+  return /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+}
+
 /**
  * Works out where the API lives, for whatever this build is running on.
  *
- * A phone cannot reach "localhost" - that resolves to the phone itself - so the
- * address has to be the development machine's on the same Wi-Fi. An emulator is
- * the opposite case: it has its own private network and reaches its host only
- * through the fixed alias 10.0.2.2, so the LAN address is the wrong answer
- * there even though it is right on a real handset.
+ * Pointed at a deployed server this is simply the configured URL. It only gets
+ * interesting when the API is running on a development machine, because
+ * "localhost" means something different everywhere: on a handset it is the
+ * handset, and an emulator reaches its host only through the fixed alias
+ * 10.0.2.2.
  *
- * Rather than make someone remember to edit .env between the two, the host is
- * rewritten when we are demonstrably not on real hardware.
+ * That rewrite is deliberately limited to loopback and private-range addresses.
+ * An earlier version rewrote the host unconditionally whenever it was not real
+ * hardware, which silently turned a perfectly good "https://api.example.com"
+ * into "https://10.0.2.2" the moment the app ran in an emulator.
  */
 function resolveBaseUrl(): string {
   const explicit = process.env.EXPO_PUBLIC_API_URL;
@@ -33,17 +49,30 @@ function resolveBaseUrl(): string {
 
   const base =
     explicit?.replace(/\/$/, '') ??
-    (metroHost ? `http://${metroHost}:5000/api/v1` : 'http://192.168.29.148:5000/api/v1');
+    (metroHost ? `http://${metroHost}:5000/api/v1` : FALLBACK_API_URL);
 
   // Device.isDevice is false on an emulator or simulator.
   if (!Device.isDevice) {
-    return base.replace(/\/\/[^:/]+/, `//${EMULATOR_HOST}`);
+    const host = base.replace(/^https?:\/\//, '').split(/[:/]/)[0];
+    if (isDeveloperHost(host)) {
+      return base.replace(/\/\/[^:/]+/, `//${EMULATOR_HOST}`);
+    }
   }
 
   return base;
 }
 
 export const API_BASE_URL = resolveBaseUrl();
+
+/**
+ * True when the API is a developer machine rather than a deployed server.
+ *
+ * Read from the resolved URL, so an emulator talking to its host counts as
+ * local even though the address it ends up using is 10.0.2.2.
+ */
+export const IS_LOCAL_API = isDeveloperHost(
+  API_BASE_URL.replace(/^https?:\/\//, '').split(/[:/]/)[0],
+);
 
 const ACCESS_KEY = 'vh_access_token';
 const REFRESH_KEY = 'vh_refresh_token';
@@ -85,10 +114,18 @@ interface ApiErrorBody {
   details?: { field: string; message: string }[];
 }
 
+/**
+ * A deployed instance on a free tier sleeps when idle and takes the better part
+ * of a minute to wake, so the first request of the day is slow through no fault
+ * of the network. Twenty seconds is plenty against a server on the same desk
+ * and guarantees a spurious timeout against a cold one.
+ */
+const REQUEST_TIMEOUT_MS = IS_LOCAL_API ? 20_000 : 60_000;
+
 export const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 20000,
+  timeout: REQUEST_TIMEOUT_MS,
 });
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
@@ -167,9 +204,18 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
     const details = error.response?.data?.details;
     if (details?.length) return details.map((d) => d.message).join(', ');
     if (error.response?.data?.message) return error.response.data.message;
-    if (error.code === 'ECONNABORTED') return 'The request timed out.';
+    if (error.code === 'ECONNABORTED') {
+      return IS_LOCAL_API
+        ? 'The request timed out.'
+        : 'The server took too long to respond. It may be waking up - try again in a moment.';
+    }
     if (!error.response) {
-      return `Cannot reach the server at ${API_BASE_URL}. Check that you are on the same Wi-Fi as the server.`;
+      // The remedy is different depending on where the API lives, and telling
+      // someone to check their Wi-Fi when the server is in a data centre just
+      // sends them looking in the wrong place.
+      return IS_LOCAL_API
+        ? `Cannot reach the server at ${API_BASE_URL}. Check that you are on the same Wi-Fi as the server.`
+        : 'Cannot reach the server. Check your internet connection and try again.';
     }
   }
   if (error instanceof Error) return error.message;

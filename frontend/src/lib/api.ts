@@ -6,6 +6,14 @@ import axios, {
 } from "axios";
 import type { ApiErrorBody, ApiResponse, LoginResponse } from "@/types";
 
+/**
+ * The deployed API is the fallback rather than localhost.
+ *
+ * `NEXT_PUBLIC_*` is inlined at build time, so a deployment that forgets to set
+ * it produces a bundle pointing at the visitor's own machine — every request
+ * fails with a connection error that looks like the API being down. Defaulting
+ * to the real host makes a missing variable harmless instead of baffling.
+ */
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "https://hrms-backend-wam8.onrender.com/api/v1";
 

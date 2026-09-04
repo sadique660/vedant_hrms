@@ -45,6 +45,11 @@ function readList(key, fallback = []) {
     .filter(Boolean);
 }
 
+/** Drops empties and repeats, keeping the order they were given in. */
+function dedupe(values) {
+  return [...new Set(values.filter(Boolean))];
+}
+
 const nodeEnv = read('NODE_ENV', { fallback: 'development' });
 const isProduction = nodeEnv === 'production';
 
@@ -81,7 +86,18 @@ const env = {
 
   security: {
     bcryptRounds: readInt('BCRYPT_ROUNDS', 12),
-    corsOrigins: readList('CORS_ORIGINS', ['http://localhost:3000']),
+    /**
+     * Browser origins allowed to call this API.
+     *
+     * CLIENT_URL is always included: it is by definition the web app this API
+     * exists to serve, and having to remember to repeat it in CORS_ORIGINS was
+     * a trap - the deployed frontend got a bare "blocked by CORS policy" in the
+     * browser with nothing on the server to explain it.
+     */
+    corsOrigins: dedupe([
+      ...readList('CORS_ORIGINS', ['http://localhost:3000']),
+      read('CLIENT_URL', { fallback: 'http://localhost:3000' }).replace(/\/$/, ''),
+    ]),
     /// Consecutive failed logins before the account is temporarily locked.
     maxLoginAttempts: readInt('MAX_LOGIN_ATTEMPTS', 5),
     lockoutMinutes: readInt('LOCKOUT_MINUTES', 15),

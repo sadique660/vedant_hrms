@@ -14,6 +14,15 @@ async function start() {
     server = app.listen(env.port, () => {
       logger.info(`${env.appName} API listening on http://localhost:${env.port}`);
       logger.info(`Environment: ${env.nodeEnv} | API base: ${env.apiPrefix}`);
+      /**
+       * The allow-list is printed at boot because a CORS misconfiguration is
+       * invisible from the outside: the browser reports only "no
+       * Access-Control-Allow-Origin header", which looks the same as the API
+       * being down. Having the list in the deploy log turns a guessing game
+       * into a comparison.
+       */
+      logger.info(`CORS allows: ${env.security.corsOrigins.join(', ') || '(nothing)'}`);
+      logger.info(`Client URL: ${env.clientUrl} | Public URL: ${env.appUrl}`);
     });
 
     if (env.cron.enabled && !env.isTest) {
