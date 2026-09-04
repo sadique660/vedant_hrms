@@ -1,0 +1,1491 @@
+// VedantHR - HRMS
+// Prisma schema :: PostgreSQL (hrms_db)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum Role {
+  SUPER_ADMIN
+  HR_ADMIN
+  EMPLOYEE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  PROBATION
+  NOTICE_PERIOD
+  RESIGNED
+  TERMINATED
+  ON_LEAVE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+  CONSULTANT
+}
+
+/// Where an employee is expected to work from, which decides how their
+/// attendance punch is validated.
+///   OFFICE - must be inside their office geofence (the default)
+///   FIELD  - sales/service staff who work from the market; they punch from
+///            wherever they are, but location and identity are always captured
+///   REMOTE - works from home; location is stamped but never checked
+enum WorkMode {
+  OFFICE
+  FIELD
+  REMOTE
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+}
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  ON_LEAVE
+  HOLIDAY
+  WEEK_OFF
+  WORK_FROM_HOME
+}
+
+enum AttendanceSource {
+  MOBILE_GPS
+  WEB
+  BIOMETRIC
+  MANUAL
+}
+
+enum PunchType {
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveDayPart {
+  FULL_DAY
+  FIRST_HALF
+  SECOND_HALF
+}
+
+enum LeaveAccrualType {
+  MONTHLY
+  YEARLY
+  NONE
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  PROCESSING
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum PayslipStatus {
+  DRAFT
+  GENERATED
+  PAID
+  ON_HOLD
+}
+
+enum SalaryComponentType {
+  EARNING
+  DEDUCTION
+  EMPLOYER_CONTRIBUTION
+}
+
+enum SalaryCalculationType {
+  FIXED
+  PERCENT_OF_BASIC
+  PERCENT_OF_CTC
+  PERCENT_OF_GROSS
+}
+
+enum NoticeAudience {
+  EVERYONE
+  DEPARTMENT
+  SPECIFIC_EMPLOYEES
+}
+
+enum NoticePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum NoticeStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum HolidayType {
+  PUBLIC
+  RESTRICTED
+  COMPANY
+  WEEK_OFF
+}
+
+enum DocumentType {
+  AADHAAR
+  PAN
+  PASSPORT
+  DRIVING_LICENSE
+  RESUME
+  OFFER_LETTER
+  APPOINTMENT_LETTER
+  RELIEVING_LETTER
+  EXPERIENCE_LETTER
+  EDUCATION_CERTIFICATE
+  BANK_PROOF
+  PHOTO
+  OTHER
+}
+
+enum NotificationType {
+  LEAVE_REQUEST
+  LEAVE_APPROVED
+  LEAVE_REJECTED
+  ATTENDANCE_ALERT
+  PAYSLIP_READY
+  NOTICE_PUBLISHED
+  BIRTHDAY
+  WORK_ANNIVERSARY
+  HOLIDAY_REMINDER
+  DOCUMENT_EXPIRY
+  SYSTEM
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+  PUSH
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  LOGIN_FAILED
+  APPROVE
+  REJECT
+  EXPORT
+  PASSWORD_CHANGE
+  PASSWORD_RESET
+}
+
+enum WishOccasion {
+  BIRTHDAY
+  WORK_ANNIVERSARY
+}
+
+enum SettingValueType {
+  STRING
+  NUMBER
+  BOOLEAN
+  JSON
+  DATE
+}
+
+// ---------------------------------------------------------------------------
+// AUTH & IDENTITY
+// ---------------------------------------------------------------------------
+
+/// Login identity. One-to-one with Employee (an Employee may exist before a
+/// login is generated, so the relation is optional on this side).
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  email              String    @unique @db.VarChar(191)
+  passwordHash       String    @db.VarChar(255)
+  role               Role      @default(EMPLOYEE)
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(true)
+  emailVerifiedAt    DateTime?
+  lastLoginAt        DateTime?
+  lastLoginIp        String?   @db.VarChar(64)
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  passwordChangedAt  DateTime?
+  resetToken         String?   @unique @db.VarChar(255)
+  resetTokenExpires  DateTime?
+
+  employeeId String? @unique @db.Uuid
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]
+  deviceLogs      DeviceLog[]
+  notifications   Notification[]
+  createdNotices  Notice[]         @relation("NoticeCreatedBy")
+  noticeReads     NoticeRead[]
+  sentWishes      BirthdayWish[]   @relation("WishSender")
+  reviewedLeaves  LeaveRequest[]   @relation("LeaveReviewer")
+  approvedRuns    PayrollRun[]     @relation("PayrollApprover")
+  createdRuns     PayrollRun[]     @relation("PayrollCreator")
+  regularizations AttendanceRegularization[] @relation("RegularizationReviewer")
+  updatedSettings Setting[]        @relation("SettingUpdatedBy")
+  createdJobs          JobPosting[]     @relation("JobCreatedBy")
+  reviewedApplications JobApplication[] @relation("ApplicationReviewer")
+  scheduledInterviews  Interview[]      @relation("InterviewScheduler")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the raw token. The raw value is never stored.
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  revokedAt DateTime?
+  /// Set when this token was rotated, pointing at its replacement. Enables
+  /// reuse-detection: a request with an already-rotated token kills the family.
+  replacedById String? @db.Uuid
+  userAgent String?   @db.VarChar(512)
+  ipAddress String?   @db.VarChar(64)
+  createdAt DateTime  @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// ORG STRUCTURE
+// ---------------------------------------------------------------------------
+
+model Department {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String  @unique @db.VarChar(120)
+  code        String  @unique @db.VarChar(24)
+  description String? @db.Text
+  isActive    Boolean @default(true)
+
+  /// Department head (an employee). Nullable so a department can exist unheaded.
+  headId String?   @db.Uuid
+  head   Employee? @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
+
+  employees    Employee[]    @relation("EmployeeDepartment")
+  designations Designation[]
+  notices      Notice[]      @relation("NoticeDepartment")
+  jobPostings  JobPosting[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+  @@map("departments")
+}
+
+model Designation {
+  id          String  @id @default(uuid()) @db.Uuid
+  title       String  @db.VarChar(120)
+  code        String  @unique @db.VarChar(24)
+  /// 1 = most junior. Used for org-chart ordering and report grouping.
+  level       Int     @default(1)
+  description String? @db.Text
+  isActive    Boolean @default(true)
+
+  departmentId String?     @db.Uuid
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  employees   Employee[]
+  jobPostings JobPosting[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([title, departmentId])
+  @@map("designations")
+}
+
+/// A physical office. Attendance check-in is validated against the geofence
+/// defined by (latitude, longitude, radiusMeters).
+model OfficeLocation {
+  id           String  @id @default(uuid()) @db.Uuid
+  name         String  @db.VarChar(120)
+  code         String  @unique @db.VarChar(24)
+  addressLine1 String? @db.VarChar(255)
+  addressLine2 String? @db.VarChar(255)
+  city         String? @db.VarChar(120)
+  state        String? @db.VarChar(120)
+  country      String  @default("India") @db.VarChar(120)
+  postalCode   String? @db.VarChar(20)
+
+  latitude     Decimal @db.Decimal(10, 7)
+  longitude    Decimal @db.Decimal(10, 7)
+  /// Geofence radius in metres. Check-ins outside this are rejected.
+  radiusMeters Int     @default(200)
+
+  /// Local shift window, stored as "HH:mm" in the office timezone.
+  shiftStart   String  @default("09:30") @db.VarChar(5)
+  shiftEnd     String  @default("18:30") @db.VarChar(5)
+  /// Minutes past shiftStart before a check-in is marked LATE.
+  graceMinutes Int     @default(15)
+  /// Minimum worked minutes to count a full day.
+  fullDayMinutes Int   @default(480)
+  /// Minimum worked minutes to count a half day.
+  halfDayMinutes Int   @default(240)
+  timezone     String  @default("Asia/Kolkata") @db.VarChar(64)
+  /// 0 = Sunday .. 6 = Saturday
+  weekOffDays  Int[]   @default([0])
+
+  isActive Boolean @default(true)
+
+  employees   Employee[]
+  attendances Attendance[]
+  holidays    Holiday[]
+  jobPostings JobPosting[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("office_locations")
+}
+
+// ---------------------------------------------------------------------------
+// EMPLOYEE
+// ---------------------------------------------------------------------------
+
+model Employee {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Human-readable, sequential. e.g. "VH-2026-0042".
+  employeeCode String @unique @db.VarChar(32)
+
+  // -- Personal ------------------------------------------------------------
+  firstName     String         @db.VarChar(80)
+  middleName    String?        @db.VarChar(80)
+  lastName      String         @db.VarChar(80)
+  personalEmail String?        @db.VarChar(191)
+  workEmail     String         @unique @db.VarChar(191)
+  phone         String?        @db.VarChar(24)
+  alternatePhone String?       @db.VarChar(24)
+  dateOfBirth   DateTime?      @db.Date
+  gender        Gender?
+  maritalStatus MaritalStatus?
+  bloodGroup    BloodGroup?
+  nationality   String?        @db.VarChar(80)
+  photoUrl      String?        @db.VarChar(512)
+
+  // -- Government IDs (store masked/encrypted at the app layer) -------------
+  panNumber     String? @db.VarChar(20)
+  aadhaarNumber String? @db.VarChar(20)
+  uanNumber     String? @db.VarChar(24)
+  pfNumber      String? @db.VarChar(32)
+  esiNumber     String? @db.VarChar(32)
+
+  // -- Address -------------------------------------------------------------
+  currentAddressLine1   String? @db.VarChar(255)
+  currentAddressLine2   String? @db.VarChar(255)
+  currentCity           String? @db.VarChar(120)
+  currentState          String? @db.VarChar(120)
+  currentCountry        String? @db.VarChar(120)
+  currentPostalCode     String? @db.VarChar(20)
+  permanentAddressLine1 String? @db.VarChar(255)
+  permanentAddressLine2 String? @db.VarChar(255)
+  permanentCity         String? @db.VarChar(120)
+  permanentState        String? @db.VarChar(120)
+  permanentCountry      String? @db.VarChar(120)
+  permanentPostalCode   String? @db.VarChar(20)
+
+  // -- Official ------------------------------------------------------------
+  dateOfJoining  DateTime       @db.Date
+  confirmationDate DateTime?    @db.Date
+  probationMonths Int           @default(6)
+  employmentType EmploymentType @default(FULL_TIME)
+  /// Decides how this person's attendance punch is validated. See WorkMode.
+  workMode       WorkMode       @default(OFFICE)
+  status         EmployeeStatus @default(ACTIVE)
+  resignationDate DateTime?     @db.Date
+  lastWorkingDay  DateTime?     @db.Date
+  exitReason      String?       @db.Text
+
+  departmentId String?     @db.Uuid
+  department   Department? @relation("EmployeeDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+
+  designationId String?      @db.Uuid
+  designation   Designation? @relation(fields: [designationId], references: [id], onDelete: SetNull)
+
+  officeLocationId String?         @db.Uuid
+  officeLocation   OfficeLocation? @relation(fields: [officeLocationId], references: [id], onDelete: SetNull)
+
+  // -- Relations -----------------------------------------------------------
+  user User?
+
+  headedDepartments Department[] @relation("DepartmentHead")
+
+  bankDetails       BankDetail[]
+  documents         EmployeeDocument[]
+  educations        Education[]
+  experiences       Experience[]
+  emergencyContacts EmergencyContact[]
+  salaryStructures  SalaryStructure[]
+  attendances       Attendance[]
+  regularizations   AttendanceRegularization[]
+  leaveRequests     LeaveRequest[]
+  leaveBalances     LeaveBalance[]
+  payslips          Payslip[]
+  gpsLogs           GpsLog[]
+  receivedWishes    BirthdayWish[]   @relation("WishRecipient")
+  targetedNotices   NoticeRecipient[]
+  jobApplication    JobApplication?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  @@index([status, deletedAt])
+  @@index([departmentId])
+  @@index([dateOfJoining])
+  /// Supports the "birthdays today" cron without a full scan.
+  @@index([dateOfBirth])
+  @@map("employees")
+}
+
+model BankDetail {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  accountHolderName String  @db.VarChar(160)
+  bankName          String  @db.VarChar(160)
+  branchName        String? @db.VarChar(160)
+  accountNumber     String  @db.VarChar(40)
+  ifscCode          String  @db.VarChar(20)
+  accountType       String? @db.VarChar(40)
+  /// Salary is credited to exactly one account; enforced in the service layer.
+  isPrimary         Boolean @default(true)
+  isVerified        Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId, isPrimary])
+  @@map("bank_details")
+}
+
+model EmployeeDocument {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  type       DocumentType
+  title      String       @db.VarChar(180)
+  fileUrl    String       @db.VarChar(512)
+  fileName   String?      @db.VarChar(255)
+  mimeType   String?      @db.VarChar(120)
+  fileSize   Int?
+  documentNumber String?  @db.VarChar(80)
+  issueDate  DateTime?    @db.Date
+  expiryDate DateTime?    @db.Date
+  isVerified Boolean      @default(false)
+  verifiedAt DateTime?
+  notes      String?      @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId, type])
+  @@index([expiryDate])
+  @@map("employee_documents")
+}
+
+model Education {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  degree        String  @db.VarChar(160)
+  specialization String? @db.VarChar(160)
+  institution   String  @db.VarChar(200)
+  board         String? @db.VarChar(160)
+  startYear     Int?
+  endYear       Int?
+  gradeOrCgpa   String? @db.VarChar(40)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@map("educations")
+}
+
+model Experience {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  companyName String    @db.VarChar(200)
+  jobTitle    String    @db.VarChar(160)
+  location    String?   @db.VarChar(160)
+  startDate   DateTime  @db.Date
+  endDate     DateTime? @db.Date
+  isCurrent   Boolean   @default(false)
+  lastCtc     Decimal?  @db.Decimal(14, 2)
+  description String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@map("experiences")
+}
+
+model EmergencyContact {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  name         String  @db.VarChar(160)
+  relationship String  @db.VarChar(80)
+  phone        String  @db.VarChar(24)
+  alternatePhone String? @db.VarChar(24)
+  email        String? @db.VarChar(191)
+  address      String? @db.Text
+  isPrimary    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@map("emergency_contacts")
+}
+
+// ---------------------------------------------------------------------------
+// SALARY
+// ---------------------------------------------------------------------------
+
+/// Catalogue of reusable pay components (Basic, HRA, PF, TDS, ...).
+model SalaryComponent {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique @db.VarChar(120)
+  code String @unique @db.VarChar(32)
+
+  type            SalaryComponentType
+  calculationType SalaryCalculationType @default(FIXED)
+  /// Percentage when calculationType is PERCENT_OF_*; ignored for FIXED.
+  percentage      Decimal?              @db.Decimal(6, 3)
+  /// Default flat amount when calculationType is FIXED.
+  defaultAmount   Decimal?              @db.Decimal(14, 2)
+
+  isTaxable      Boolean @default(true)
+  /// Counts toward gross pay (false for employer-side contributions).
+  affectsGross   Boolean @default(true)
+  /// Scaled down when the employee is absent for part of the month.
+  isProrated     Boolean @default(true)
+  isStatutory    Boolean @default(false)
+  displayOrder   Int     @default(0)
+  isActive       Boolean @default(true)
+  description    String? @db.Text
+
+  structureItems SalaryStructureItem[]
+  payslipItems   PayslipItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("salary_components")
+}
+
+/// A dated CTC revision for one employee. Only one row is effective at a time;
+/// a revision closes the previous row by setting its effectiveTo.
+model SalaryStructure {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  effectiveFrom DateTime  @db.Date
+  effectiveTo   DateTime? @db.Date
+
+  annualCtc    Decimal @db.Decimal(14, 2)
+  monthlyGross Decimal @db.Decimal(14, 2)
+  basicSalary  Decimal @db.Decimal(14, 2)
+
+  // Statutory opt-ins, per employee.
+  pfApplicable  Boolean @default(true)
+  esiApplicable Boolean @default(false)
+  ptApplicable  Boolean @default(true)
+  tdsApplicable Boolean @default(true)
+
+  revisionReason String? @db.Text
+  isActive       Boolean @default(true)
+
+  items SalaryStructureItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([employeeId, effectiveFrom])
+  @@index([employeeId, isActive])
+  @@map("salary_structures")
+}
+
+model SalaryStructureItem {
+  id                String          @id @default(uuid()) @db.Uuid
+  salaryStructureId String          @db.Uuid
+  salaryStructure   SalaryStructure @relation(fields: [salaryStructureId], references: [id], onDelete: Cascade)
+
+  componentId String          @db.Uuid
+  component   SalaryComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  /// Resolved monthly amount for this employee, after applying percentage rules.
+  monthlyAmount Decimal @db.Decimal(14, 2)
+  annualAmount  Decimal @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([salaryStructureId, componentId])
+  @@map("salary_structure_items")
+}
+
+// ---------------------------------------------------------------------------
+// ATTENDANCE
+// ---------------------------------------------------------------------------
+
+/// One row per employee per calendar date.
+model Attendance {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// Calendar date in the office timezone (midnight UTC-normalised).
+  date DateTime @db.Date
+
+  checkInAt  DateTime?
+  checkOutAt DateTime?
+
+  status AttendanceStatus @default(ABSENT)
+  source AttendanceSource @default(MOBILE_GPS)
+  /// The work mode that APPLIED on this date, copied from the employee at
+  /// punch time. Snapshotted deliberately: moving someone from Sales to Admin
+  /// must not silently rewrite last year's field punches as office punches.
+  workMode WorkMode @default(OFFICE)
+
+  /// Total minutes between check-in and check-out.
+  workedMinutes   Int @default(0)
+  /// Minutes past shift start, 0 when on time.
+  lateByMinutes   Int @default(0)
+  /// Minutes short of shift end, 0 when full.
+  earlyByMinutes  Int @default(0)
+  overtimeMinutes Int @default(0)
+  /// 1.0 = full day, 0.5 = half day, 0 = absent. Drives payroll proration.
+  payableDayValue Decimal @default(0) @db.Decimal(3, 2)
+
+  isRegularized Boolean @default(false)
+  remarks       String? @db.Text
+
+  officeLocationId String?         @db.Uuid
+  officeLocation   OfficeLocation? @relation(fields: [officeLocationId], references: [id], onDelete: SetNull)
+
+  locations       AttendanceLocation[]
+  regularizations AttendanceRegularization[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date, status])
+  @@index([employeeId, date])
+  @@map("attendance")
+}
+
+/// GPS/device/photo evidence captured at each punch. Append-only.
+model AttendanceLocation {
+  id           String     @id @default(uuid()) @db.Uuid
+  attendanceId String     @db.Uuid
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  punchType PunchType
+  capturedAt DateTime  @default(now())
+
+  latitude  Decimal @db.Decimal(10, 7)
+  longitude Decimal @db.Decimal(10, 7)
+  /// GPS horizontal accuracy in metres, as reported by the device.
+  accuracy  Decimal? @db.Decimal(8, 2)
+  /// Computed distance from the assigned office centre, in metres.
+  distanceMeters Decimal? @db.Decimal(10, 2)
+  isWithinGeofence Boolean @default(false)
+  address   String? @db.Text
+
+  selfieUrl String? @db.VarChar(512)
+
+  deviceId    String? @db.VarChar(191)
+  deviceModel String? @db.VarChar(160)
+  osVersion   String? @db.VarChar(80)
+  appVersion  String? @db.VarChar(40)
+  ipAddress   String? @db.VarChar(64)
+  userAgent   String? @db.VarChar(512)
+  /// True when the device reported a mock-location provider.
+  isMockLocation Boolean @default(false)
+
+  @@index([attendanceId, punchType])
+  @@map("attendance_location")
+}
+
+/// Employee-raised correction against an attendance row, reviewed by HR.
+model AttendanceRegularization {
+  id           String     @id @default(uuid()) @db.Uuid
+  attendanceId String     @db.Uuid
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  requestedCheckIn  DateTime?
+  requestedCheckOut DateTime?
+  requestedStatus   AttendanceStatus?
+  reason            String            @db.Text
+
+  status      LeaveStatus @default(PENDING)
+  reviewerId  String?     @db.Uuid
+  reviewer    User?       @relation("RegularizationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewedAt  DateTime?
+  reviewNote  String?     @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, employeeId])
+  @@map("attendance_regularizations")
+}
+
+/// Raw GPS pings, independent of a successful punch. Also records REJECTED
+/// attempts (outside radius, GPS off, mock location) for the audit trail.
+model GpsLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  accuracy  Decimal? @db.Decimal(8, 2)
+  distanceMeters Decimal? @db.Decimal(10, 2)
+
+  punchType PunchType?
+  /// False when the punch was refused; rejectionReason explains why.
+  wasAccepted     Boolean @default(false)
+  rejectionReason String? @db.VarChar(255)
+
+  deviceId  String? @db.VarChar(191)
+  ipAddress String? @db.VarChar(64)
+
+  createdAt DateTime @default(now())
+
+  @@index([employeeId, createdAt])
+  @@map("gps_logs")
+}
+
+/// Every distinct device that has authenticated. Used to spot shared devices
+/// and buddy-punching.
+model DeviceLog {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  deviceId    String  @db.VarChar(191)
+  deviceModel String? @db.VarChar(160)
+  platform    String? @db.VarChar(40)
+  osVersion   String? @db.VarChar(80)
+  appVersion  String? @db.VarChar(40)
+  ipAddress   String? @db.VarChar(64)
+  userAgent   String? @db.VarChar(512)
+
+  isTrusted Boolean  @default(false)
+  isBlocked Boolean  @default(false)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  loginCount  Int      @default(1)
+
+  @@unique([userId, deviceId])
+  @@index([deviceId])
+  @@map("device_logs")
+}
+
+// ---------------------------------------------------------------------------
+// LEAVE
+// ---------------------------------------------------------------------------
+
+model LeaveType {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique @db.VarChar(120)
+  code String @unique @db.VarChar(24)
+
+  /// Days credited per accrual period.
+  annualQuota Decimal          @default(0) @db.Decimal(6, 2)
+  accrualType LeaveAccrualType @default(YEARLY)
+
+  isPaid           Boolean @default(true)
+  /// Unused balance rolls into the next year, capped at maxCarryForward.
+  allowCarryForward Boolean @default(false)
+  maxCarryForward  Decimal @default(0) @db.Decimal(6, 2)
+  allowHalfDay     Boolean @default(true)
+  /// Balance may go negative up to this many days.
+  maxNegativeBalance Decimal @default(0) @db.Decimal(6, 2)
+  /// Minimum days of notice before the leave start date.
+  minNoticeDays    Int     @default(0)
+  maxConsecutiveDays Int?
+  requiresDocument Boolean @default(false)
+  /// Restrict to a gender (maternity/paternity). Null = everyone.
+  applicableGender Gender?
+  /// Months of service before the type becomes available.
+  minServiceMonths Int     @default(0)
+  /// Excludes weekends/holidays from the day count when true.
+  excludeHolidays  Boolean @default(true)
+
+  colorHex  String? @db.VarChar(9)
+  isActive  Boolean @default(true)
+  description String? @db.Text
+
+  requests LeaveRequest[]
+  balances LeaveBalance[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("leave_types")
+}
+
+model LeaveRequest {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String    @db.Uuid
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  startDate DateTime     @db.Date
+  endDate   DateTime     @db.Date
+  dayPart   LeaveDayPart @default(FULL_DAY)
+  /// Working days consumed, after excluding holidays/week-offs. 0.5 for half day.
+  totalDays Decimal      @db.Decimal(5, 2)
+
+  reason        String  @db.Text
+  contactDuringLeave String? @db.VarChar(24)
+  attachmentUrl String? @db.VarChar(512)
+
+  status     LeaveStatus @default(PENDING)
+  reviewerId String?     @db.Uuid
+  reviewer   User?       @relation("LeaveReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewedAt DateTime?
+  reviewNote String?     @db.Text
+
+  cancelledAt     DateTime?
+  cancelReason    String?   @db.Text
+  /// Set once the approved leave has been debited from the balance, so
+  /// approve/cancel cycles can't double-debit.
+  balanceAppliedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId, status])
+  @@index([status, startDate])
+  @@index([startDate, endDate])
+  @@map("leave_requests")
+}
+
+model LeaveBalance {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  leaveTypeId String    @db.Uuid
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  /// Calendar or fiscal year this balance belongs to, e.g. 2026.
+  year Int
+
+  /// Credited this year (excluding carry-forward).
+  allocated     Decimal @default(0) @db.Decimal(6, 2)
+  carriedForward Decimal @default(0) @db.Decimal(6, 2)
+  /// Debited by approved leave.
+  used          Decimal @default(0) @db.Decimal(6, 2)
+  /// Held by PENDING requests, so an employee can't over-commit.
+  pending       Decimal @default(0) @db.Decimal(6, 2)
+  encashed      Decimal @default(0) @db.Decimal(6, 2)
+  lapsed        Decimal @default(0) @db.Decimal(6, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([employeeId, leaveTypeId, year])
+  @@index([employeeId, year])
+  @@map("leave_balances")
+}
+
+// ---------------------------------------------------------------------------
+// PAYROLL
+// ---------------------------------------------------------------------------
+
+/// One payroll cycle for the whole company (e.g. Oct 2026).
+model PayrollRun {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// 1-12
+  month Int
+  year  Int
+
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  payDate     DateTime @db.Date
+
+  status PayrollRunStatus @default(DRAFT)
+
+  totalEmployees   Int     @default(0)
+  totalGross       Decimal @default(0) @db.Decimal(16, 2)
+  totalDeductions  Decimal @default(0) @db.Decimal(16, 2)
+  totalNetPay      Decimal @default(0) @db.Decimal(16, 2)
+  totalEmployerCost Decimal @default(0) @db.Decimal(16, 2)
+
+  notes String? @db.Text
+
+  createdById String? @db.Uuid
+  createdBy   User?   @relation("PayrollCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  approvedById String?   @db.Uuid
+  approvedBy   User?     @relation("PayrollApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt   DateTime?
+  paidAt       DateTime?
+
+  payslips Payslip[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([month, year])
+  @@index([status])
+  @@map("payroll_runs")
+}
+
+/// Per-employee output of a PayrollRun.
+model Payslip {
+  id           String     @id @default(uuid()) @db.Uuid
+  payrollRunId String     @db.Uuid
+  payrollRun   PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  // -- Attendance inputs ---------------------------------------------------
+  totalDays    Decimal @db.Decimal(5, 2)
+  payableDays  Decimal @db.Decimal(5, 2)
+  presentDays  Decimal @default(0) @db.Decimal(5, 2)
+  paidLeaveDays Decimal @default(0) @db.Decimal(5, 2)
+  unpaidLeaveDays Decimal @default(0) @db.Decimal(5, 2)
+  absentDays   Decimal @default(0) @db.Decimal(5, 2)
+  weekOffDays  Decimal @default(0) @db.Decimal(5, 2)
+  holidayDays  Decimal @default(0) @db.Decimal(5, 2)
+  lateCount    Int     @default(0)
+  overtimeHours Decimal @default(0) @db.Decimal(7, 2)
+
+  // -- Money ---------------------------------------------------------------
+  grossEarnings Decimal @default(0) @db.Decimal(14, 2)
+  basicPaid     Decimal @default(0) @db.Decimal(14, 2)
+  overtimePay   Decimal @default(0) @db.Decimal(14, 2)
+  bonus         Decimal @default(0) @db.Decimal(14, 2)
+  arrears       Decimal @default(0) @db.Decimal(14, 2)
+
+  lossOfPayAmount  Decimal @default(0) @db.Decimal(14, 2)
+  lateDeduction    Decimal @default(0) @db.Decimal(14, 2)
+  pfEmployee       Decimal @default(0) @db.Decimal(14, 2)
+  pfEmployer       Decimal @default(0) @db.Decimal(14, 2)
+  esiEmployee      Decimal @default(0) @db.Decimal(14, 2)
+  esiEmployer      Decimal @default(0) @db.Decimal(14, 2)
+  professionalTax  Decimal @default(0) @db.Decimal(14, 2)
+  tds              Decimal @default(0) @db.Decimal(14, 2)
+  otherDeductions  Decimal @default(0) @db.Decimal(14, 2)
+  totalDeductions  Decimal @default(0) @db.Decimal(14, 2)
+
+  netPay Decimal @default(0) @db.Decimal(14, 2)
+
+  status    PayslipStatus @default(DRAFT)
+  payslipNumber String?   @unique @db.VarChar(48)
+  pdfUrl    String?       @db.VarChar(512)
+  remarks   String?       @db.Text
+
+  /// Bank details snapshotted at generation time, so a later account change
+  /// doesn't rewrite historical payslips.
+  bankAccountNumber String? @db.VarChar(40)
+  bankIfscCode      String? @db.VarChar(20)
+  bankName          String? @db.VarChar(160)
+
+  items PayslipItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId])
+  @@map("payslips")
+}
+
+/// Line items on a payslip, snapshotted from the salary structure.
+model PayslipItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  payslipId String  @db.Uuid
+  payslip   Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  componentId String?          @db.Uuid
+  component   SalaryComponent? @relation(fields: [componentId], references: [id], onDelete: SetNull)
+
+  /// Name/code copied at generation time — historical payslips must not change
+  /// if the component is later renamed.
+  name String              @db.VarChar(120)
+  code String              @db.VarChar(32)
+  type SalaryComponentType
+
+  /// Full monthly entitlement before proration.
+  fullAmount   Decimal @db.Decimal(14, 2)
+  /// Actual amount after proration for payable days.
+  amount       Decimal @db.Decimal(14, 2)
+  displayOrder Int     @default(0)
+
+  @@index([payslipId])
+  @@map("payslip_items")
+}
+
+// ---------------------------------------------------------------------------
+// CALENDAR / COMMUNICATION
+// ---------------------------------------------------------------------------
+
+model Holiday {
+  id   String      @id @default(uuid()) @db.Uuid
+  name String      @db.VarChar(160)
+  date DateTime    @db.Date
+  type HolidayType @default(PUBLIC)
+  year Int
+
+  description String? @db.Text
+  isPaid      Boolean @default(true)
+  /// Optional holiday the employee may opt into (limited per year).
+  isOptional  Boolean @default(false)
+
+  officeLocationId String?         @db.Uuid
+  officeLocation   OfficeLocation? @relation(fields: [officeLocationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([date, officeLocationId])
+  @@index([year])
+  @@map("holidays")
+}
+
+model Notice {
+  id      String @id @default(uuid()) @db.Uuid
+  title   String @db.VarChar(220)
+  content String @db.Text
+  summary String? @db.VarChar(500)
+
+  audience NoticeAudience @default(EVERYONE)
+  priority NoticePriority @default(NORMAL)
+  status   NoticeStatus   @default(DRAFT)
+
+  /// Set when audience is DEPARTMENT.
+  departmentId String?     @db.Uuid
+  department   Department? @relation("NoticeDepartment", fields: [departmentId], references: [id], onDelete: Cascade)
+
+  publishAt DateTime?
+  expiresAt DateTime?
+  isPinned  Boolean   @default(false)
+
+  attachmentUrl String? @db.VarChar(512)
+
+  createdById String? @db.Uuid
+  createdBy   User?   @relation("NoticeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  reads      NoticeRead[]
+  recipients NoticeRecipient[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, publishAt])
+  @@index([audience, departmentId])
+  @@map("notices")
+}
+
+/// Explicit targets when audience is SPECIFIC_EMPLOYEES.
+model NoticeRecipient {
+  id       String @id @default(uuid()) @db.Uuid
+  noticeId String @db.Uuid
+  notice   Notice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([noticeId, employeeId])
+  @@map("notice_recipients")
+}
+
+model NoticeRead {
+  id       String @id @default(uuid()) @db.Uuid
+  noticeId String @db.Uuid
+  notice   Notice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  readAt DateTime @default(now())
+
+  @@unique([noticeId, userId])
+  @@map("notice_reads")
+}
+
+model BirthdayWish {
+  id String @id @default(uuid()) @db.Uuid
+
+  recipientId String   @db.Uuid
+  recipient   Employee @relation("WishRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  senderId String? @db.Uuid
+  sender   User?   @relation("WishSender", fields: [senderId], references: [id], onDelete: SetNull)
+
+  occasion WishOccasion @default(BIRTHDAY)
+  message  String?      @db.Text
+  /// The occasion year, so the cron can't double-send in the same year.
+  year     Int
+
+  createdAt DateTime @default(now())
+
+  @@unique([recipientId, senderId, occasion, year])
+  @@index([recipientId, year])
+  @@map("birthday_wishes")
+}
+
+model Notification {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type    NotificationType
+  channel NotificationChannel @default(IN_APP)
+
+  title   String  @db.VarChar(220)
+  message String  @db.Text
+  /// Deep-link into the app, e.g. "/leave/9f3c...".
+  actionUrl String? @db.VarChar(512)
+  /// Loose pointer to the subject row; no FK because it spans many tables.
+  entityType String? @db.VarChar(60)
+  entityId   String? @db.Uuid
+
+  isRead Boolean   @default(false)
+  readAt DateTime?
+
+  isSent Boolean   @default(false)
+  sentAt DateTime?
+  failureReason String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([isSent, channel])
+  @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// SYSTEM
+// ---------------------------------------------------------------------------
+
+model Setting {
+  id    String @id @default(uuid()) @db.Uuid
+  key   String @unique @db.VarChar(120)
+  value String @db.Text
+  valueType SettingValueType @default(STRING)
+
+  /// Grouping for the settings UI: "company", "attendance", "payroll", ...
+  category String  @db.VarChar(60)
+  label    String  @db.VarChar(180)
+  description String? @db.Text
+  /// Readable by non-admin users (e.g. company name); secrets stay false.
+  isPublic Boolean @default(false)
+  isEditable Boolean @default(true)
+
+  updatedById String? @db.Uuid
+  updatedBy   User?   @relation("SettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@map("settings")
+}
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String? @db.Uuid
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// Denormalised so the log survives user deletion.
+  actorEmail String? @db.VarChar(191)
+  actorRole  Role?
+
+  action     AuditAction
+  entityType String  @db.VarChar(60)
+  entityId   String? @db.VarChar(64)
+  /// Short human-readable summary, e.g. "Approved leave for Jordan Lee".
+  description String? @db.Text
+
+  /// Field-level before/after snapshots. Sensitive fields are redacted by the
+  /// audit middleware before they land here.
+  oldValues Json?
+  newValues Json?
+
+  ipAddress String? @db.VarChar(64)
+  userAgent String? @db.VarChar(512)
+
+  createdAt DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// RECRUITMENT
+// ---------------------------------------------------------------------------
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  ON_HOLD
+  CLOSED
+}
+
+/// The hiring pipeline, in order. REJECTED and WITHDRAWN are terminal.
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  INTERVIEW_SCHEDULED
+  INTERVIEWED
+  OFFERED
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ApplicationSource {
+  CAREERS_PAGE
+  REFERRAL
+  AGENCY
+  WALK_IN
+  LINKEDIN
+  OTHER
+}
+
+enum InterviewMode {
+  IN_PERSON
+  PHONE
+  VIDEO
+}
+
+enum InterviewOutcome {
+  PENDING
+  PASSED
+  FAILED
+  NO_SHOW
+}
+
+/// A role being advertised. Only PUBLISHED postings are visible publicly.
+model JobPosting {
+  id    String @id @default(uuid()) @db.Uuid
+  title String @db.VarChar(180)
+  /// Human-readable reference shown to candidates, e.g. "JOB-2026-004".
+  code  String @unique @db.VarChar(32)
+
+  description  String  @db.Text
+  requirements String? @db.Text
+  /// One-line summary for the careers list.
+  summary      String? @db.VarChar(300)
+
+  departmentId String?     @db.Uuid
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  designationId String?      @db.Uuid
+  designation   Designation? @relation(fields: [designationId], references: [id], onDelete: SetNull)
+
+  officeLocationId String?         @db.Uuid
+  officeLocation   OfficeLocation? @relation(fields: [officeLocationId], references: [id], onDelete: SetNull)
+
+  employmentType EmploymentType @default(FULL_TIME)
+  /// True when the role can be done remotely; shown as a badge publicly.
+  isRemote       Boolean        @default(false)
+
+  openings    Int @default(1)
+  /// Incremented when an application reaches HIRED.
+  filledCount Int @default(0)
+
+  minExperienceYears Int?
+  maxExperienceYears Int?
+  /// Annual, in INR. Hidden from the public list unless showSalary is set.
+  minSalary          Decimal? @db.Decimal(14, 2)
+  maxSalary          Decimal? @db.Decimal(14, 2)
+  showSalary         Boolean  @default(false)
+
+  status      JobStatus @default(DRAFT)
+  publishedAt DateTime?
+  closingDate DateTime? @db.Date
+
+  createdById String? @db.Uuid
+  createdBy   User?   @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  applications JobApplication[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([departmentId])
+  @@map("job_postings")
+}
+
+/// One candidate's application to one posting.
+model JobApplication {
+  id           String     @id @default(uuid()) @db.Uuid
+  jobPostingId String     @db.Uuid
+  jobPosting   JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+
+  /// Reference the candidate can quote, e.g. "APP-2026-0031".
+  applicationCode String @unique @db.VarChar(32)
+
+  firstName String  @db.VarChar(80)
+  lastName  String  @db.VarChar(80)
+  email     String  @db.VarChar(191)
+  phone     String  @db.VarChar(24)
+
+  /// Link to the CV. There is no upload endpoint yet — see the README.
+  resumeUrl    String? @db.VarChar(512)
+  coverLetter  String? @db.Text
+  linkedinUrl  String? @db.VarChar(512)
+  portfolioUrl String? @db.VarChar(512)
+
+  currentCompany       String?  @db.VarChar(160)
+  currentCtc           Decimal? @db.Decimal(14, 2)
+  expectedCtc          Decimal? @db.Decimal(14, 2)
+  noticePeriodDays     Int?
+  totalExperienceYears Decimal? @db.Decimal(4, 1)
+
+  source ApplicationSource @default(CAREERS_PAGE)
+  status ApplicationStatus @default(APPLIED)
+  /// HR's 1-5 shortlisting score.
+  rating Int?
+
+  reviewNote      String? @db.Text
+  rejectionReason String? @db.Text
+
+  /// Set when the candidate is hired and converted into an employee.
+  hiredEmployeeId String?   @unique @db.Uuid
+  hiredEmployee   Employee? @relation(fields: [hiredEmployeeId], references: [id], onDelete: SetNull)
+
+  reviewedById String? @db.Uuid
+  reviewedBy   User?   @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  appliedAt   DateTime  @default(now())
+  reviewedAt  DateTime?
+  /// IP of the public submission, for abuse investigation.
+  submittedIp String?   @db.VarChar(64)
+
+  interviews Interview[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// One application per email per posting — stops duplicate submissions.
+  @@unique([jobPostingId, email])
+  @@index([status, appliedAt])
+  @@index([jobPostingId, status])
+  @@map("job_applications")
+}
+
+model Interview {
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @db.Uuid
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  /// 1 = first round, 2 = second, and so on.
+  round Int @default(1)
+  title String? @db.VarChar(160)
+
+  scheduledAt     DateTime
+  durationMinutes Int      @default(45)
+
+  mode        InterviewMode @default(IN_PERSON)
+  location    String?       @db.VarChar(255)
+  meetingLink String?       @db.VarChar(512)
+
+  /// Free text so external panellists can be named without a user record.
+  interviewers String? @db.VarChar(500)
+
+  outcome  InterviewOutcome @default(PENDING)
+  feedback String?          @db.Text
+  rating   Int?
+
+  /// Set once the invitation email actually went out.
+  invitationSentAt DateTime?
+
+  scheduledById String? @db.Uuid
+  scheduledBy   User?   @relation("InterviewScheduler", fields: [scheduledById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([applicationId, round])
+  @@index([scheduledAt, outcome])
+  @@map("interviews")
+}

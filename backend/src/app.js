@@ -1,0 +1,107 @@
+'use strict';
+
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const morgan = require('morgan');
+const cookieParser = require('cookie-parser');
+const path = require('path');
+
+const env = require('./config/env');
+const logger = require('./utils/logger');
+const routes = require('./routes');
+const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const { apiLimiter } = require('./middleware/rateLimiter');
+const { prisma } = require('./config/prisma');
+
+const app = express();
+
+// Needed for correct req.ip behind a reverse proxy (nginx, Render, Railway).
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.use(
+  helmet({
+    // The API serves JSON and uploaded files, not HTML — CSP would only get in
+    // the way of the separately-hosted Next.js frontend.
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow same-origin/non-browser callers (curl, server components, health checks).
+      if (!origin) return callback(null, true);
+      if (env.security.corsOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  })
+);
+
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(cookieParser());
+
+if (!env.isTest) {
+  app.use(
+    morgan(env.isProduction ? 'combined' : 'dev', {
+      stream: { write: (message) => logger.debug(message.trim()) },
+      skip: (req) => req.path === '/health',
+    })
+  );
+}
+
+/**
+ * Uploaded CVs come from unauthenticated strangers, so they are never rendered
+ * inline: anything but a PDF is forced to download. Combined with helmet's
+ * nosniff, that stops a file from being interpreted as markup by the browser.
+ * Mounted before the general handler so the stricter rule wins.
+ */
+app.use(
+  '/uploads/resumes',
+  express.static(path.resolve(__dirname, '..', env.upload.dir, 'resumes'), {
+    index: false,
+    setHeaders(res, filePath) {
+      if (!filePath.toLowerCase().endsWith('.pdf')) {
+        res.setHeader('Content-Disposition', 'attachment');
+      }
+    },
+  })
+);
+
+app.use('/uploads', express.static(path.resolve(__dirname, '..', env.upload.dir)));
+
+app.get('/health', async (_req, res) => {
+  let database = 'down';
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    database = 'up';
+  } catch {
+    database = 'down';
+  }
+
+  const healthy = database === 'up';
+  return res.status(healthy ? 200 : 503).json({
+    success: healthy,
+    message: healthy ? 'Healthy' : 'Degraded',
+    data: {
+      service: env.appName,
+      environment: env.nodeEnv,
+      database,
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    },
+  });
+});
+
+app.use(env.apiPrefix, apiLimiter, routes);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+module.exports = app;

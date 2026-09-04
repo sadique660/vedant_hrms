@@ -1,0 +1,136 @@
+import { apiGet, apiPost, apiPut, api } from '@/lib/api';
+import type {
+  TodayAttendance,
+  LeaveBalanceRow,
+  LeaveType,
+  LeaveRequest,
+  Holiday,
+  Notice,
+  PayslipSummary,
+} from '@/lib/types';
+
+/* --- Attendance ---------------------------------------------------------- */
+
+export interface PunchPayload {
+  latitude?: number;
+  longitude?: number;
+  accuracy?: number;
+  address?: string;
+  selfieUrl?: string;
+  isMockLocation?: boolean;
+  deviceId?: string;
+  deviceModel?: string;
+  osVersion?: string;
+  appVersion?: string;
+  isWorkFromHome?: boolean;
+  remarks?: string;
+}
+
+export const getToday = () => apiGet<TodayAttendance>('/attendance/today');
+export const checkIn = (payload: PunchPayload) => apiPost<any>('/attendance/checkin', payload);
+export const checkOut = (payload: PunchPayload) => apiPost<any>('/attendance/checkout', payload);
+
+/** Returns { items, summary } - the rows plus the period rollup. */
+export async function getAttendanceHistory(params: { page?: number; limit?: number } = {}) {
+  const { data } = await api.get('/attendance/history', { params });
+  return {
+    items: (data.data?.items ?? []) as any[],
+    summary: data.data?.summary ?? null,
+    meta: data.meta,
+  };
+}
+
+/* --- Leave ---------------------------------------------------------------- */
+
+export const getLeaveBalance = () => apiGet<LeaveBalanceRow[]>('/leave/balance');
+export const getLeaveTypes = () => apiGet<LeaveType[]>('/leave/types');
+
+export async function getMyLeave(params: { page?: number; limit?: number; status?: string } = {}) {
+  // "mine", not "me" - the API rejects anything else with a 400.
+  const { data } = await api.get('/leave', { params: { scope: 'mine', ...params } });
+  const payload = data.data;
+  // The endpoint is shared with the admin queue, which wraps rows in `items`.
+  const items = Array.isArray(payload) ? payload : (payload.items ?? []);
+  return { items: items as LeaveRequest[], meta: data.meta };
+}
+
+export const previewLeave = (body: {
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  dayPart?: string;
+}) => apiPost<any>('/leave/preview', body);
+
+export const applyLeave = (body: {
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  dayPart?: string;
+  reason: string;
+  contactDuringLeave?: string;
+}) => apiPost<LeaveRequest>('/leave', body);
+
+export const cancelLeave = (id: string, cancelReason: string) =>
+  apiPut<LeaveRequest>(`/leave/${id}/cancel`, { cancelReason });
+
+/* --- Holidays -------------------------------------------------------------- */
+
+export const getHolidays = (year?: number) =>
+  apiGet<Holiday[]>('/holidays', { params: year ? { year } : undefined });
+
+/* --- Notices --------------------------------------------------------------- */
+
+export async function getNotices(params: { page?: number; limit?: number } = {}) {
+  const { data } = await api.get('/notices', { params });
+  const payload = data.data;
+  const items = Array.isArray(payload) ? payload : (payload.items ?? []);
+  return { items: items as Notice[], meta: data.meta };
+}
+
+export const getNotice = (id: string) => apiGet<Notice>(`/notices/${id}`);
+export const markNoticeRead = (id: string) => apiPost<{ unreadCount: number }>(`/notices/${id}/read`);
+export const getUnreadCount = () => apiGet<{ count: number }>('/notices/unread-count');
+
+/* --- Payroll --------------------------------------------------------------- */
+
+export async function getMyPayslips(params: { page?: number; limit?: number } = {}) {
+  const { data } = await api.get('/payroll/payslips/me', { params });
+  const payload = data.data;
+  const items = Array.isArray(payload) ? payload : (payload.items ?? []);
+  return { items: items as PayslipSummary[], meta: data.meta };
+}
+
+export const getPayslip = (id: string) => apiGet<any>(`/payroll/payslips/${id}`);
+
+/* --- Dashboard ------------------------------------------------------------- */
+
+export const getMyDashboard = () => apiGet<any>('/dashboard/me');
+
+/* --- Profile photo --------------------------------------------------------- */
+
+/**
+ * Uploads a profile photo for the signed-in employee.
+ *
+ * The path uses "me" rather than an id: the server resolves it to the caller's
+ * own record, so there is no way for this call to change somebody else's photo
+ * even if the client is tampered with.
+ */
+export async function uploadProfilePhoto(uri: string) {
+  const form = new FormData();
+  form.append('photo', {
+    uri,
+    name: 'photo.jpg',
+    type: 'image/jpeg',
+  } as unknown as Blob);
+
+  const { data } = await api.post<{ data: { photoUrl: string } }>('/employees/me/photo', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60000,
+  });
+  return data.data;
+}
+
+export async function removeProfilePhoto() {
+  const { data } = await api.delete<{ data: { photoUrl: null } }>('/employees/me/photo');
+  return data.data;
+}

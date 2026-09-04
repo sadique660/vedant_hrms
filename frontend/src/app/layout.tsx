@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { Inter } from "next/font/google";
+import { Providers } from "@/components/providers";
+import "./globals.css";
+
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: {
+    default: "VedantHR",
+    template: "%s · VedantHR",
+  },
+  description:
+    "VedantHR — employee management, GPS attendance, leave, payroll and reporting.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    // suppressHydrationWarning: next-themes stamps class="dark" on <html>
+    // before React hydrates, which would otherwise mismatch.
+    <html lang="en" className={`${inter.variable} h-full`} suppressHydrationWarning>
+      <body className="flex min-h-full flex-col bg-plane antialiased">
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  );
+}

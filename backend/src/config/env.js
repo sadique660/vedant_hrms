@@ -1,0 +1,142 @@
+'use strict';
+
+const path = require('path');
+const dotenv = require('dotenv');
+
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+/**
+ * Reads an env var, falling back to `fallback`. Throws when a variable is
+ * required and missing, so the process fails at boot instead of at first use.
+ */
+function read(key, { fallback, required = false } = {}) {
+  const value = process.env[key];
+  if (value === undefined || value === '') {
+    if (required) {
+      throw new Error(`Missing required environment variable: ${key}`);
+    }
+    return fallback;
+  }
+  return value;
+}
+
+function readInt(key, fallback) {
+  const raw = read(key);
+  if (raw === undefined) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (Number.isNaN(parsed)) {
+    throw new Error(`Environment variable ${key} must be an integer, got "${raw}"`);
+  }
+  return parsed;
+}
+
+function readBool(key, fallback) {
+  const raw = read(key);
+  if (raw === undefined) return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(String(raw).toLowerCase());
+}
+
+function readList(key, fallback = []) {
+  const raw = read(key);
+  if (!raw) return fallback;
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+const nodeEnv = read('NODE_ENV', { fallback: 'development' });
+const isProduction = nodeEnv === 'production';
+
+// In production, refuse to start on the built-in dev secrets.
+const DEV_ACCESS_SECRET = 'dev-access-secret-change-me';
+const DEV_REFRESH_SECRET = 'dev-refresh-secret-change-me';
+
+const env = {
+  nodeEnv,
+  isProduction,
+  isTest: nodeEnv === 'test',
+
+  port: readInt('PORT', 5000),
+  apiPrefix: read('API_PREFIX', { fallback: '/api/v1' }),
+  appName: read('APP_NAME', { fallback: 'VedantHR' }),
+  appUrl: read('APP_URL', { fallback: 'http://localhost:5000' }),
+  clientUrl: read('CLIENT_URL', { fallback: 'http://localhost:3000' }),
+
+  databaseUrl: read('DATABASE_URL', { required: true }),
+
+  jwt: {
+    accessSecret: read('JWT_ACCESS_SECRET', {
+      fallback: isProduction ? undefined : DEV_ACCESS_SECRET,
+      required: isProduction,
+    }),
+    refreshSecret: read('JWT_REFRESH_SECRET', {
+      fallback: isProduction ? undefined : DEV_REFRESH_SECRET,
+      required: isProduction,
+    }),
+    accessExpiresIn: read('JWT_ACCESS_EXPIRES_IN', { fallback: '15m' }),
+    refreshExpiresIn: read('JWT_REFRESH_EXPIRES_IN', { fallback: '7d' }),
+    issuer: read('JWT_ISSUER', { fallback: 'vedanthr' }),
+  },
+
+  security: {
+    bcryptRounds: readInt('BCRYPT_ROUNDS', 12),
+    corsOrigins: readList('CORS_ORIGINS', ['http://localhost:3000']),
+    /// Consecutive failed logins before the account is temporarily locked.
+    maxLoginAttempts: readInt('MAX_LOGIN_ATTEMPTS', 5),
+    lockoutMinutes: readInt('LOCKOUT_MINUTES', 15),
+    cookieSecure: readBool('COOKIE_SECURE', isProduction),
+    cookieSameSite: read('COOKIE_SAMESITE', { fallback: 'lax' }),
+    cookieDomain: read('COOKIE_DOMAIN'),
+  },
+
+  rateLimit: {
+    windowMs: readInt('RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+    max: readInt('RATE_LIMIT_MAX', 300),
+    authMax: readInt('RATE_LIMIT_AUTH_MAX', 10),
+  },
+
+  mail: {
+    enabled: readBool('MAIL_ENABLED', false),
+    host: read('MAIL_HOST'),
+    port: readInt('MAIL_PORT', 587),
+    secure: readBool('MAIL_SECURE', false),
+    user: read('MAIL_USER'),
+    password: read('MAIL_PASSWORD'),
+    from: read('MAIL_FROM', { fallback: 'VedantHR <no-reply@vedanthr.local>' }),
+  },
+
+  cron: {
+    enabled: readBool('CRON_ENABLED', true),
+    timezone: read('CRON_TIMEZONE', { fallback: 'Asia/Kolkata' }),
+    birthdaySchedule: read('CRON_BIRTHDAY', { fallback: '0 9 * * *' }),
+    /// Marks employees who never punched in as ABSENT for the previous day.
+    autoAbsentSchedule: read('CRON_AUTO_ABSENT', { fallback: '30 0 * * *' }),
+    leaveAccrualSchedule: read('CRON_LEAVE_ACCRUAL', { fallback: '0 1 1 * *' }),
+    noticePublishSchedule: read('CRON_NOTICE_PUBLISH', { fallback: '*/10 * * * *' }),
+  },
+
+  upload: {
+    dir: read('UPLOAD_DIR', { fallback: 'uploads' }),
+    maxFileSizeMb: readInt('UPLOAD_MAX_FILE_SIZE_MB', 10),
+    /// CVs are their own limit: the endpoint is public, so it stays tighter.
+    maxResumeSizeMb: readInt('UPLOAD_MAX_RESUME_SIZE_MB', 5),
+    /// Punch selfies are compressed on the device before upload.
+    maxSelfieSizeMb: readInt('UPLOAD_MAX_SELFIE_SIZE_MB', 3),
+    /// Profile photos, likewise resized on the device before upload.
+    maxAvatarSizeMb: readInt('UPLOAD_MAX_AVATAR_SIZE_MB', 3),
+  },
+
+  logLevel: read('LOG_LEVEL', { fallback: isProduction ? 'info' : 'debug' }),
+};
+
+if (isProduction) {
+  if (env.jwt.accessSecret === DEV_ACCESS_SECRET || env.jwt.refreshSecret === DEV_REFRESH_SECRET) {
+    throw new Error('Refusing to start in production with the default development JWT secrets.');
+  }
+  if (env.jwt.accessSecret === env.jwt.refreshSecret) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different values.');
+  }
+}
+
+module.exports = env;

@@ -1,0 +1,197 @@
+import React from 'react';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Pressable, Alert } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
+
+import { getLeaveBalance, getMyLeave, cancelLeave } from '@/services';
+import { getErrorMessage } from '@/lib/api';
+import { colors, radius, spacing, featureTones, fonts } from '@/lib/theme';
+import { formatDate, humanize } from '@/lib/format';
+import { Badge, Card, EmptyState, SectionTitle, Button, type BadgeTone } from '@/components/ui';
+import { ScreenHeader } from '@/components/screen-header';
+
+const STATUS_TONE: Record<string, BadgeTone> = {
+  PENDING: 'warning',
+  APPROVED: 'good',
+  REJECTED: 'critical',
+  CANCELLED: 'neutral',
+};
+
+export default function LeaveScreen() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  const balances = useQuery({ queryKey: ['leave', 'balance'], queryFn: getLeaveBalance });
+  const requests = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => getMyLeave({ limit: 30 }) });
+
+  const cancel = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => cancelLeave(id, reason),
+    onSuccess: () => {
+      Alert.alert('Cancelled', 'Your leave request has been withdrawn.');
+      void queryClient.invalidateQueries({ queryKey: ['leave'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (e) => Alert.alert('Could not cancel', getErrorMessage(e)),
+  });
+
+  const confirmCancel = (id: string) => {
+    Alert.alert('Withdraw request', 'This leave request will be cancelled.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Withdraw',
+        style: 'destructive',
+        onPress: () => cancel.mutate({ id, reason: 'Withdrawn from the mobile app' }),
+      },
+    ]);
+  };
+
+  const rows = balances.data ?? [];
+  const items = requests.data?.items ?? [];
+  const loading = balances.isLoading || requests.isLoading;
+
+  return (
+    <View style={styles.flex}>
+      <ScreenHeader title="Leave" subtitle="Balances and requests" />
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.brandStrong} />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.body}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={balances.isRefetching || requests.isRefetching}
+              onRefresh={() => {
+                void balances.refetch();
+                void requests.refetch();
+              }}
+              tintColor={colors.brandStrong}
+            />
+          }>
+          <Button
+            label="Apply for leave"
+            onPress={() => router.push('/leave/apply')}
+            icon={<Ionicons name="add" size={19} color="#FFFFFF" />}
+            full
+          />
+
+          <SectionTitle title="Your balance" style={{ marginTop: spacing.xl }} />
+          {rows.length === 0 ? (
+            <Card>
+              <Text style={styles.muted}>No leave types have been allocated to you yet.</Text>
+            </Card>
+          ) : (
+            rows.map((b, i) => {
+              const allocated = Number(b.allocated ?? 0);
+              const available = Number(b.available ?? 0);
+              const pct = allocated > 0 ? Math.max(0, Math.min(1, available / allocated)) : 0;
+              const tint = b.leaveType?.colorHex ?? colors.brandStrong;
+              return (
+                <Card key={b.leaveType?.id ?? i} style={styles.balanceCard} accent={tint}>
+                  <View style={styles.balanceTop}>
+                    <View style={[styles.dot, { backgroundColor: tint }]} />
+                    <Text style={styles.balanceName}>{b.leaveType?.name}</Text>
+                    {!b.leaveType?.isPaid ? <Badge label="Unpaid" tone="warning" /> : null}
+                    <View style={{ flex: 1 }} />
+                    <Text style={styles.balanceBig}>{available}</Text>
+                  </View>
+
+                  <View style={styles.track}>
+                    <View style={[styles.trackFill, { width: `${pct * 100}%`, backgroundColor: tint }]} />
+                  </View>
+
+                  <Text style={styles.balanceMeta}>
+                    {available} of {allocated} left
+                    {Number(b.pending) > 0 ? ` · ${b.pending} pending approval` : ''}
+                  </Text>
+                </Card>
+              );
+            })
+          )}
+
+          <SectionTitle title="Your requests" style={{ marginTop: spacing.xl }} />
+          {items.length === 0 ? (
+            <EmptyState
+              title="No requests yet"
+              message="Leave you apply for will show up here with its status."
+              icon={<Ionicons name="airplane-outline" size={24} color={colors.inkMuted} />}
+            />
+          ) : (
+            items.map((r) => (
+              <Card key={r.id} style={styles.requestCard} accent={r.leaveType?.colorHex ?? featureTones.leave.fg}>
+                <View style={styles.requestTop}>
+                  <View style={[styles.dot, { backgroundColor: r.leaveType?.colorHex ?? colors.brandStrong }]} />
+                  <Text style={styles.requestType}>{r.leaveType?.name}</Text>
+                  <View style={{ flex: 1 }} />
+                  <Badge label={humanize(r.status)} tone={STATUS_TONE[r.status] ?? 'neutral'} />
+                </View>
+
+                <Text style={styles.requestDates}>
+                  {formatDate(r.startDate)}
+                  {r.startDate !== r.endDate ? ` to ${formatDate(r.endDate)}` : ''}
+                  {'  ·  '}
+                  {Number(r.totalDays)} day{Number(r.totalDays) === 1 ? '' : 's'}
+                </Text>
+
+                <Text style={styles.requestReason} numberOfLines={3}>
+                  {r.reason}
+                </Text>
+
+                {r.reviewNote ? (
+                  <View style={styles.noteBox}>
+                    <Text style={styles.noteText}>HR: {r.reviewNote}</Text>
+                  </View>
+                ) : null}
+
+                {r.status === 'PENDING' ? (
+                  <Pressable onPress={() => confirmCancel(r.id)} style={styles.withdraw}>
+                    <Ionicons name="close-circle-outline" size={15} color={colors.criticalInk} />
+                    <Text style={styles.withdrawText}>Withdraw request</Text>
+                  </Pressable>
+                ) : null}
+              </Card>
+            ))
+          )}
+
+          <View style={{ height: 24 }} />
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: colors.plane },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  body: { padding: spacing.lg },
+  muted: { fontFamily: fonts.regular, fontSize: 13, color: colors.inkMuted },
+
+  balanceCard: { marginBottom: spacing.sm, gap: 9 },
+  balanceTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 9, height: 9, borderRadius: 3 },
+  balanceName: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  balanceBig: { fontSize: 19, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  track: { height: 7, borderRadius: 4, backgroundColor: colors.surface3, overflow: 'hidden' },
+  trackFill: { height: '100%', borderRadius: 4 },
+  balanceMeta: { fontSize: 11.5, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
+
+  requestCard: { marginBottom: spacing.sm, gap: 7 },
+  requestTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  requestType: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  requestDates: { fontSize: 12.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
+  requestReason: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.ink2, lineHeight: 18 },
+  noteBox: { backgroundColor: colors.surface2, borderRadius: radius.sm, padding: 9 },
+  noteText: { fontFamily: fonts.regular, fontSize: 12, color: colors.ink2, lineHeight: 17 },
+  withdraw: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
+  withdrawText: { fontSize: 12.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.criticalInk },
+});

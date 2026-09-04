@@ -1,0 +1,306 @@
+'use strict';
+
+const nodemailer = require('nodemailer');
+const env = require('../config/env');
+const logger = require('../utils/logger');
+
+let transporter = null;
+
+function getTransporter() {
+  if (!env.mail.enabled) return null;
+  if (transporter) return transporter;
+
+  transporter = nodemailer.createTransport({
+    host: env.mail.host,
+    port: env.mail.port,
+    secure: env.mail.secure,
+    auth: env.mail.user ? { user: env.mail.user, pass: env.mail.password } : undefined,
+  });
+
+  return transporter;
+}
+
+/**
+ * Sends an email, or logs it when MAIL_ENABLED is false. Returns a result
+ * rather than throwing, so a mail outage never fails a business operation.
+ */
+async function send({ to, subject, html, text }) {
+  const client = getTransporter();
+
+  if (!client) {
+    logger.info(`[mail:disabled] to=${to} subject="${subject}"`);
+    return { sent: false, reason: 'MAIL_DISABLED' };
+  }
+
+  try {
+    const info = await client.sendMail({
+      from: env.mail.from,
+      to,
+      subject,
+      html,
+      text: text || String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+    });
+    logger.info(`[mail] sent to=${to} subject="${subject}" id=${info.messageId}`);
+    return { sent: true, messageId: info.messageId };
+  } catch (error) {
+    logger.error(`[mail] failed to=${to} subject="${subject}" :: ${error.message}`);
+    return { sent: false, reason: error.message };
+  }
+}
+
+const BRAND = env.appName;
+
+function layout(title, bodyHtml) {
+  return `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#f4f6f8;padding:32px 0;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e6e9ed;">
+        <div style="background:#16a34a;padding:20px 28px;">
+          <h1 style="margin:0;color:#ffffff;font-size:18px;font-weight:600;">${BRAND}</h1>
+        </div>
+        <div style="padding:28px;color:#1f2937;font-size:14px;line-height:1.6;">
+          <h2 style="margin:0 0 16px;font-size:18px;color:#111827;">${title}</h2>
+          ${bodyHtml}
+        </div>
+        <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e6e9ed;color:#6b7280;font-size:12px;">
+          This is an automated message from ${BRAND}. Please do not reply.
+        </div>
+      </div>
+    </div>`;
+}
+
+function button(href, label) {
+  return `<p style="margin:24px 0;">
+    <a href="${href}" style="background:#16a34a;color:#ffffff;text-decoration:none;padding:11px 22px;border-radius:8px;display:inline-block;font-weight:600;">${label}</a>
+  </p>`;
+}
+
+async function sendWelcome({ to, fullName, employeeCode, temporaryPassword }) {
+  const loginUrl = `${env.clientUrl}/login`;
+  return send({
+    to,
+    subject: `Welcome to ${BRAND}`,
+    html: layout(
+      `Welcome aboard, ${fullName}!`,
+      `<p>Your ${BRAND} account is ready. Here are your sign-in details:</p>
+       <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+         <tr><td style="padding:8px 0;color:#6b7280;">Employee ID</td><td style="padding:8px 0;font-weight:600;">${employeeCode}</td></tr>
+         <tr><td style="padding:8px 0;color:#6b7280;">Email</td><td style="padding:8px 0;font-weight:600;">${to}</td></tr>
+         <tr><td style="padding:8px 0;color:#6b7280;">Temporary password</td><td style="padding:8px 0;font-family:monospace;font-weight:600;">${temporaryPassword}</td></tr>
+       </table>
+       <p><strong>You will be asked to set your own password the first time you sign in.</strong></p>
+       ${button(loginUrl, 'Sign in to ' + BRAND)}`
+    ),
+  });
+}
+
+async function sendPasswordReset(to, resetToken) {
+  const resetUrl = `${env.clientUrl}/reset-password?token=${resetToken}`;
+  return send({
+    to,
+    subject: `Reset your ${BRAND} password`,
+    html: layout(
+      'Password reset requested',
+      `<p>We received a request to reset your password. This link expires in <strong>1 hour</strong>.</p>
+       ${button(resetUrl, 'Reset password')}
+       <p style="color:#6b7280;font-size:13px;">If you did not request this, you can safely ignore this email — your password will not change.</p>`
+    ),
+  });
+}
+
+async function sendLeaveStatus({ to, fullName, leaveType, startDate, endDate, status, reviewNote }) {
+  const approved = status === 'APPROVED';
+  return send({
+    to,
+    subject: `Your leave request was ${approved ? 'approved' : 'rejected'}`,
+    html: layout(
+      `Leave ${approved ? 'approved' : 'rejected'}`,
+      `<p>Hi ${fullName},</p>
+       <p>Your <strong>${leaveType}</strong> request from <strong>${startDate}</strong> to <strong>${endDate}</strong> has been
+       <strong style="color:${approved ? '#16a34a' : '#dc2626'};">${status.toLowerCase()}</strong>.</p>
+       ${reviewNote ? `<p style="background:#f9fafb;padding:12px;border-radius:8px;"><em>${reviewNote}</em></p>` : ''}
+       ${button(`${env.clientUrl}/leave`, 'View leave history')}`
+    ),
+  });
+}
+
+async function sendLeaveRequestToApprover({ to, approverName, employeeName, leaveType, startDate, endDate, totalDays, reason }) {
+  return send({
+    to,
+    subject: `Leave request from ${employeeName}`,
+    html: layout(
+      'New leave request awaiting your review',
+      `<p>Hi ${approverName},</p>
+       <p><strong>${employeeName}</strong> has requested <strong>${totalDays}</strong> day(s) of <strong>${leaveType}</strong>
+       from <strong>${startDate}</strong> to <strong>${endDate}</strong>.</p>
+       <p style="background:#f9fafb;padding:12px;border-radius:8px;"><em>${reason}</em></p>
+       ${button(`${env.clientUrl}/leave/requests`, 'Review request')}`
+    ),
+  });
+}
+
+async function sendBirthdayWish({ to, fullName }) {
+  return send({
+    to,
+    subject: `Happy Birthday, ${fullName}! 🎉`,
+    html: layout(
+      `Happy Birthday, ${fullName}!`,
+      `<p>Everyone at ${BRAND} wishes you a wonderful year ahead. Thank you for everything you bring to the team.</p>
+       <p style="font-size:28px;margin:16px 0;">🎂 🎈 🎉</p>`
+    ),
+  });
+}
+
+async function sendWorkAnniversary({ to, fullName, years }) {
+  return send({
+    to,
+    subject: `Congratulations on ${years} year(s) with ${BRAND}!`,
+    html: layout(
+      `${years} year${years === 1 ? '' : 's'} strong!`,
+      `<p>Hi ${fullName},</p>
+       <p>Today marks <strong>${years} year${years === 1 ? '' : 's'}</strong> since you joined ${BRAND}. Thank you for your continued contribution.</p>
+       <p style="font-size:28px;margin:16px 0;">🏆</p>`
+    ),
+  });
+}
+
+async function sendPayslipReady({ to, fullName, month, year, netPay }) {
+  return send({
+    to,
+    subject: `Your payslip for ${month} ${year} is ready`,
+    html: layout(
+      `Payslip — ${month} ${year}`,
+      `<p>Hi ${fullName},</p>
+       <p>Your payslip for <strong>${month} ${year}</strong> has been generated. Net pay: <strong>₹${netPay}</strong>.</p>
+       ${button(`${env.clientUrl}/payroll/payslips`, 'Download payslip')}`
+    ),
+  });
+}
+
+async function sendNoticePublished({ to, title, summary }) {
+  return send({
+    to,
+    subject: `New notice: ${title}`,
+    html: layout(
+      title,
+      `<p>${summary || 'A new notice has been published on the notice board.'}</p>
+       ${button(`${env.clientUrl}/notices`, 'Read notice')}`
+    ),
+  });
+}
+
+/* --- Recruitment ---------------------------------------------------------- */
+
+async function sendApplicationReceived({ to, fullName, jobTitle, applicationCode }) {
+  return send({
+    to,
+    subject: `We received your application — ${jobTitle}`,
+    html: layout(
+      'Application received',
+      `<p>Hi ${fullName},</p>
+       <p>Thank you for applying for <strong>${jobTitle}</strong> at ${BRAND}. Your application is
+       with our hiring team.</p>
+       <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+         <tr><td style="padding:8px 0;color:#6b7280;">Reference</td><td style="padding:8px 0;font-weight:600;">${applicationCode}</td></tr>
+         <tr><td style="padding:8px 0;color:#6b7280;">Role</td><td style="padding:8px 0;font-weight:600;">${jobTitle}</td></tr>
+       </table>
+       <p style="color:#6b7280;font-size:13px;">Please quote your reference in any correspondence.
+       We will be in touch if your profile matches what we are looking for.</p>`
+    ),
+  });
+}
+
+/** The interview invitation — the "call for interview" step. */
+async function sendInterviewInvitation({
+  to,
+  fullName,
+  jobTitle,
+  round,
+  scheduledAt,
+  durationMinutes,
+  mode,
+  location,
+  meetingLink,
+  interviewers,
+}) {
+  const when = new Date(scheduledAt).toLocaleString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  const modeLabel = { IN_PERSON: 'In person', PHONE: 'Telephone', VIDEO: 'Video call' }[mode] || mode;
+  const wherePlain = mode === 'VIDEO' ? meetingLink : location;
+
+  return send({
+    to,
+    subject: `Interview invitation — ${jobTitle} (Round ${round})`,
+    html: layout(
+      `You're invited to interview`,
+      `<p>Hi ${fullName},</p>
+       <p>We would like to invite you to a <strong>round ${round}</strong> interview for the
+       <strong>${jobTitle}</strong> role at ${BRAND}.</p>
+       <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+         <tr><td style="padding:8px 0;color:#6b7280;">When</td><td style="padding:8px 0;font-weight:600;">${when}</td></tr>
+         <tr><td style="padding:8px 0;color:#6b7280;">Duration</td><td style="padding:8px 0;font-weight:600;">${durationMinutes} minutes</td></tr>
+         <tr><td style="padding:8px 0;color:#6b7280;">Format</td><td style="padding:8px 0;font-weight:600;">${modeLabel}</td></tr>
+         ${wherePlain ? `<tr><td style="padding:8px 0;color:#6b7280;">${mode === 'VIDEO' ? 'Join link' : 'Where'}</td><td style="padding:8px 0;font-weight:600;">${wherePlain}</td></tr>` : ''}
+         ${interviewers ? `<tr><td style="padding:8px 0;color:#6b7280;">You'll meet</td><td style="padding:8px 0;font-weight:600;">${interviewers}</td></tr>` : ''}
+       </table>
+       ${mode === 'VIDEO' && meetingLink ? button(meetingLink, 'Join the interview') : ''}
+       <p style="color:#6b7280;font-size:13px;">If this time does not work, reply to this email and
+       we will find another slot.</p>`
+    ),
+  });
+}
+
+async function sendApplicationRejected({ to, fullName, jobTitle, reason }) {
+  return send({
+    to,
+    subject: `Update on your application — ${jobTitle}`,
+    html: layout(
+      'Application update',
+      `<p>Hi ${fullName},</p>
+       <p>Thank you for your interest in the <strong>${jobTitle}</strong> role at ${BRAND}, and for
+       the time you gave to the process.</p>
+       <p>On this occasion we will not be taking your application further.</p>
+       ${reason ? `<p style="background:#f9fafb;padding:12px;border-radius:8px;color:#52525b;"><em>${reason}</em></p>` : ''}
+       <p style="color:#6b7280;font-size:13px;">We keep applications on file and will get in touch
+       if a more suitable role opens up. We wish you the very best.</p>`
+    ),
+  });
+}
+
+async function sendOffer({ to, fullName, jobTitle, dateOfJoining }) {
+  return send({
+    to,
+    subject: `Offer — ${jobTitle} at ${BRAND}`,
+    html: layout(
+      'We would like to offer you the role',
+      `<p>Hi ${fullName},</p>
+       <p>We are delighted to offer you the <strong>${jobTitle}</strong> role at ${BRAND}.</p>
+       ${dateOfJoining ? `<p>Your proposed start date is <strong>${new Date(dateOfJoining).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</strong>.</p>` : ''}
+       <p>Our HR team will follow up with your formal offer letter and onboarding details shortly.</p>
+       <p style="font-size:22px;margin:16px 0;">🎉</p>`
+    ),
+  });
+}
+
+module.exports = {
+  send,
+  sendWelcome,
+  sendApplicationReceived,
+  sendInterviewInvitation,
+  sendApplicationRejected,
+  sendOffer,
+  sendPasswordReset,
+  sendLeaveStatus,
+  sendLeaveRequestToApprover,
+  sendBirthdayWish,
+  sendWorkAnniversary,
+  sendPayslipReady,
+  sendNoticePublished,
+};
