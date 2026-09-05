@@ -149,6 +149,23 @@ export function getErrorMessage(error: unknown, fallback = "Something went wrong
   return fallback;
 }
 
+/**
+ * Turns a stored media path into one the browser can load.
+ *
+ * Uploads are stored site-relative ("/uploads/avatars/x.jpg") so they survive
+ * the API moving to a different host. A relative path in an <img src> resolves
+ * against the page's own origin, though — which is the web app, not the API —
+ * so on a deployment where the two are separate hosts the image 404s and the
+ * avatar silently falls back to initials.
+ */
+export function resolveMediaUrl(stored: string | null | undefined): string | undefined {
+  if (!stored) return undefined;
+  if (/^https?:\/\//i.test(stored)) return stored;
+
+  const origin = API_BASE_URL.replace(/\/api\/v\d+\/?$/, "");
+  return `${origin}${stored.startsWith("/") ? "" : "/"}${stored}`;
+}
+
 /** Unwraps the { success, message, data } envelope down to `data`. */
 export async function apiGet<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
   const { data } = await api.get<ApiResponse<T>>(url, config);

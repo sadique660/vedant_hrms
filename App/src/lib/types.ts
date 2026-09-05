@@ -142,3 +142,20 @@ export interface PayslipSummary {
     status: string;
   };
 }
+
+/** A birthday or work anniversary, from /dashboard/occasions. */
+export interface Occasion {
+  id: string;
+  fullName: string;
+  photoUrl: string | null;
+  designation: string | null;
+  department: string | null;
+  occasion: 'BIRTHDAY' | 'WORK_ANNIVERSARY';
+  date: string;
+  /** 0 means today. */
+  daysAway: number;
+  /** Years of service, on a work anniversary only. */
+  years?: number;
+  /** Whether the signed-in user has already sent a wish this year. */
+  wishedByMe: boolean;
+}

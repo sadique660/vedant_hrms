@@ -18,10 +18,39 @@ const logger = require('../utils/logger');
 const UPLOAD_ROOT = path.resolve(__dirname, '..', '..', env.upload.dir);
 const RESUME_DIR = path.join(UPLOAD_ROOT, 'resumes');
 const RESUME_PREFIX = '/uploads/resumes/';
-const SELFIE_DIR = path.join(UPLOAD_ROOT, 'selfies');
-const SELFIE_PREFIX = '/uploads/selfies/';
-const AVATAR_DIR = path.join(UPLOAD_ROOT, 'avatars');
-const AVATAR_PREFIX = '/uploads/avatars/';
+/**
+ * Punch selfies, alongside the profile photos under src/.
+ *
+ * Unlike a profile photo these accumulate: one or two per employee per working
+ * day, kept as the evidence behind an attendance record. Nothing prunes them
+ * yet - see the note on retention in the README.
+ */
+const SELFIE_DIR = path.resolve(__dirname, '..', 'images', 'daily_selfies');
+const SELFIE_PREFIX = '/images/daily_selfies/';
+
+/** Where punch selfies used to live; existing attendance rows still point here. */
+const LEGACY_SELFIE_DIR = path.join(UPLOAD_ROOT, 'selfies');
+const LEGACY_SELFIE_PREFIX = '/uploads/selfies/';
+
+/**
+ * Profile photos live under src/, unlike the other uploads.
+ *
+ * The URL mirrors the folder exactly, so a file on disk and the link that
+ * serves it are the same string and neither has to be guessed from the other.
+ */
+const AVATAR_DIR = path.resolve(__dirname, '..', 'images', 'Display_Photo');
+const AVATAR_PREFIX = '/images/Display_Photo/';
+
+/**
+ * Where profile photos used to live.
+ *
+ * Photos already uploaded have this path recorded against the employee, and
+ * those rows are not rewritten by moving the folder - so the old location stays
+ * readable and deletable rather than leaving people with a broken avatar and an
+ * orphaned file nothing points at.
+ */
+const LEGACY_AVATAR_DIR = path.join(UPLOAD_ROOT, 'avatars');
+const LEGACY_AVATAR_PREFIX = '/uploads/avatars/';
 
 /** Keeps a human-readable stem without letting the uploader dictate the path. */
 function slugify(value, fallback = 'candidate') {
@@ -103,7 +132,12 @@ async function removeUpload(relativePath) {
         ? SELFIE_DIR
         : relativePath.startsWith(AVATAR_PREFIX)
           ? AVATAR_DIR
-          : null;
+          : // Files written before the folders moved are still cleaned up.
+            relativePath.startsWith(LEGACY_AVATAR_PREFIX)
+            ? LEGACY_AVATAR_DIR
+            : relativePath.startsWith(LEGACY_SELFIE_PREFIX)
+              ? LEGACY_SELFIE_DIR
+              : null;
   if (!dir) return;
 
   const filename = path.basename(relativePath);
@@ -148,4 +182,8 @@ module.exports = {
   SELFIE_PREFIX,
   AVATAR_DIR,
   AVATAR_PREFIX,
+  LEGACY_AVATAR_DIR,
+  LEGACY_AVATAR_PREFIX,
+  LEGACY_SELFIE_DIR,
+  LEGACY_SELFIE_PREFIX,
 };

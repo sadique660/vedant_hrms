@@ -31,9 +31,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDailyRoster } from "@/services/attendance.service";
 import { listDepartments } from "@/services/employee.service";
-import { formatDuration, formatTime, getInitials } from "@/lib/format";
+import { formatDate, formatDuration, formatTime, getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AttendanceStatus } from "@/types";
+import { SelfieViewer } from "@/components/attendance/selfie-viewer";
 import { WORK_MODE_HINT, WORK_MODE_LABEL } from "@/types";
 
 const STATUS_VARIANT: Record<
@@ -315,6 +316,7 @@ function DailyRoster() {
                 const checkIn = row.attendance?.locations?.find(
                   (l) => l.punchType === "CHECK_IN",
                 );
+                const selfies = (row.attendance?.locations ?? []).filter((l) => l.selfieUrl);
 
                 return (
                   <TableRow key={row.employee.id}>
@@ -418,6 +420,14 @@ function DailyRoster() {
                                 : "no GPS"}
                             </span>
                           )}
+                          {selfies.map((location) => (
+                            <SelfieViewer
+                              key={location.id}
+                              location={location}
+                              employeeName={row.employee.fullName}
+                              date={formatDate(data?.date)}
+                            />
+                          ))}
                           {checkIn.deviceModel && (
                             <span
                               className="flex items-center gap-1 text-ink-muted"

@@ -10,6 +10,11 @@ const router = express.Router();
 // plain EMPLOYEE can reach it.
 router.get('/me', controller.me);
 
+// Anyone can see today's celebrations and send a colleague a wish - this is
+// the one part of the dashboard that is deliberately not admin-only.
+router.get('/occasions', controller.occasions);
+router.post('/occasions/:employeeId/wish', controller.wish);
+
 // Everything past this point is admin-only.
 router.use(adminOnly);
 
@@ -19,6 +24,5 @@ router.get('/attendance-trend', controller.attendanceTrend);
 router.get('/service-length', controller.serviceLength);
 router.get('/pay-run', controller.payRun);
 router.get('/employee-payroll', controller.employeePayroll);
-router.get('/occasions', controller.occasions);
 
 module.exports = router;

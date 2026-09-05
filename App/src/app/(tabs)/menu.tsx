@@ -68,6 +68,14 @@ const SECTIONS: { title: string; items: Item[] }[] = [
         bg: featureTones.notices.tint,
         fg: featureTones.notices.fg,
       },
+      {
+        label: 'Celebrations',
+        hint: 'Birthdays and work anniversaries',
+        icon: 'gift',
+        href: '/celebrations',
+        bg: colors.roseTint,
+        fg: colors.rose,
+      },
     ],
   },
   {

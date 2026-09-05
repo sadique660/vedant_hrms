@@ -7,6 +7,7 @@ import type {
   Holiday,
   Notice,
   PayslipSummary,
+  Occasion,
 } from '@/lib/types';
 
 /* --- Attendance ---------------------------------------------------------- */
@@ -30,8 +31,16 @@ export const getToday = () => apiGet<TodayAttendance>('/attendance/today');
 export const checkIn = (payload: PunchPayload) => apiPost<any>('/attendance/checkin', payload);
 export const checkOut = (payload: PunchPayload) => apiPost<any>('/attendance/checkout', payload);
 
-/** Returns { items, summary } - the rows plus the period rollup. */
-export async function getAttendanceHistory(params: { page?: number; limit?: number } = {}) {
+/**
+ * Returns { items, summary } - the rows plus the period rollup.
+ *
+ * `from`/`to` are inclusive YYYY-MM-DD. The summary is computed server-side
+ * across the whole range rather than the current page, so a month's totals stay
+ * correct however the rows are paginated.
+ */
+export async function getAttendanceHistory(
+  params: { page?: number; limit?: number; from?: string; to?: string } = {},
+) {
   const { data } = await api.get('/attendance/history', { params });
   return {
     items: (data.data?.items ?? []) as any[],
@@ -134,3 +143,19 @@ export async function removeProfilePhoto() {
   const { data } = await api.delete<{ data: { photoUrl: null } }>('/employees/me/photo');
   return data.data;
 }
+
+/* --- Celebrations ---------------------------------------------------------- */
+
+export const getOccasions = (days = 30) =>
+  apiGet<Occasion[]>('/dashboard/occasions', { params: { days } });
+
+/**
+ * Sends a colleague a wish. Only valid on the day itself - the server refuses
+ * anything else, which is what stops an early tap burning the one wish per
+ * person, per occasion, per year that the schema allows.
+ */
+export const wishColleague = (
+  employeeId: string,
+  occasion: 'BIRTHDAY' | 'WORK_ANNIVERSARY',
+  message?: string,
+) => apiPost<{ wishedByMe: boolean }>(`/dashboard/occasions/${employeeId}/wish`, { occasion, message });

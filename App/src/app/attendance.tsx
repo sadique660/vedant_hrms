@@ -1,16 +1,24 @@
 import React from 'react';
-import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import {
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  ActivityIndicator,
+  RefreshControl,
+  Pressable,
+} from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-
-import { getAttendanceHistory } from '@/services';
-import { colors, radius, spacing, fonts } from '@/lib/theme';
-import { formatDuration, formatTime, humanize } from '@/lib/format';
-import { Badge, Card, EmptyState, type BadgeTone } from '@/components/ui';
-import { ScreenHeader } from '@/components/screen-header';
 import dayjs from 'dayjs';
 
-/** Rail colour per status, so a month of days is scannable at a glance. */
+import { getAttendanceHistory } from '@/services';
+import { colors, radius, spacing, fonts, shadow } from '@/lib/theme';
+import { formatDuration, formatTime, humanize } from '@/lib/format';
+import { Badge, EmptyState, withAlpha, type BadgeTone } from '@/components/ui';
+import { ScreenHeader } from '@/components/screen-header';
+
+/** Rail colour per status, so a month is scannable at a glance. */
 const STATUS_ACCENT: Record<string, string> = {
   PRESENT: colors.good,
   LATE: colors.warning,
@@ -34,29 +42,72 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 };
 
 export default function AttendanceScreen() {
+  /** The month being viewed, always the first of that month. */
+  const [month, setMonth] = React.useState(() => dayjs().startOf('month'));
+
+  const from = month.format('YYYY-MM-DD');
+  const to = month.endOf('month').format('YYYY-MM-DD');
+
+  // Nobody has attendance in the future, so forward navigation stops at today.
+  const atCurrentMonth = month.isSame(dayjs(), 'month');
+
   const query = useQuery({
-    queryKey: ['attendance', 'history'],
-    queryFn: () => getAttendanceHistory({ limit: 60 }),
+    queryKey: ['attendance', 'history', from],
+    queryFn: () => getAttendanceHistory({ from, to, limit: 31 }),
+    // Keeps the previous month on screen while the next one loads, instead of
+    // flashing an empty list between them.
+    placeholderData: (previous) => previous,
   });
 
   const rows = query.data?.items ?? [];
+  const summary = query.data?.summary as
+    | {
+        present: number;
+        absent: number;
+        late: number;
+        onLeave: number;
+        weekOff: number;
+        holiday: number;
+        totalWorkedMinutes: number;
+      }
+    | undefined;
 
-  /**
-   * Summary comes from the rows on screen, so the header can never disagree
-   * with the list under it.
-   */
-  const summary = React.useMemo(() => {
-    const present = rows.filter((r) =>
-      ['PRESENT', 'LATE', 'HALF_DAY', 'WORK_FROM_HOME'].includes(r.status),
-    ).length;
-    const absent = rows.filter((r) => r.status === 'ABSENT').length;
-    const minutes = rows.reduce((sum, r) => sum + Number(r.workedMinutes ?? 0), 0);
-    return { present, absent, minutes };
-  }, [rows]);
+  const shiftMonth = (delta: number) => setMonth((m) => m.add(delta, 'month').startOf('month'));
 
   return (
     <View style={styles.flex}>
-      <ScreenHeader title="Attendance" subtitle="Your recent days" />
+      <ScreenHeader title="Attendance" subtitle="Your monthly record" />
+
+      {/* --- Month picker ---------------------------------------------- */}
+      <View style={styles.monthBar}>
+        <Pressable
+          onPress={() => shiftMonth(-1)}
+          hitSlop={10}
+          style={({ pressed }) => [styles.monthArrow, pressed && { opacity: 0.6 }]}>
+          <Ionicons name="chevron-back" size={19} color={colors.ink} />
+        </Pressable>
+
+        <View style={styles.monthLabelWrap}>
+          <Text style={styles.monthLabel}>{month.format('MMMM YYYY')}</Text>
+          {!atCurrentMonth ? (
+            <Pressable onPress={() => setMonth(dayjs().startOf('month'))} hitSlop={8}>
+              <Text style={styles.todayLink}>Back to this month</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <Pressable
+          onPress={() => shiftMonth(1)}
+          disabled={atCurrentMonth}
+          hitSlop={10}
+          style={({ pressed }) => [
+            styles.monthArrow,
+            atCurrentMonth && { opacity: 0.25 },
+            pressed && !atCurrentMonth && { opacity: 0.6 },
+          ]}>
+          <Ionicons name="chevron-forward" size={19} color={colors.ink} />
+        </Pressable>
+      </View>
 
       {query.isLoading ? (
         <View style={styles.center}>
@@ -76,67 +127,123 @@ export default function AttendanceScreen() {
             />
           }
           ListHeaderComponent={
-            rows.length ? (
+            summary ? (
               <View style={styles.summaryRow}>
-                <View style={[styles.summaryTile, { backgroundColor: colors.brandTint }]}>
-                  <Text style={[styles.summaryValue, { color: colors.brandDeep }]}>
-                    {summary.present}
-                  </Text>
-                  <Text style={[styles.summaryLabel, { color: colors.brandDeep }]}>Present</Text>
-                </View>
-                <View style={[styles.summaryTile, { backgroundColor: colors.criticalTint }]}>
-                  <Text style={[styles.summaryValue, { color: colors.criticalInk }]}>
-                    {summary.absent}
-                  </Text>
-                  <Text style={[styles.summaryLabel, { color: colors.criticalInk }]}>Absent</Text>
-                </View>
-                <View style={[styles.summaryTile, { backgroundColor: colors.infoTint }]}>
-                  <Text style={[styles.summaryValue, { color: colors.info }]}>
-                    {Math.round(summary.minutes / 60)}h
-                  </Text>
-                  <Text style={[styles.summaryLabel, { color: colors.info }]}>Total worked</Text>
-                </View>
+                {(
+                  [
+                    { value: summary.present, label: 'Present', fg: colors.goodInk, bg: colors.goodTint },
+                    { value: summary.absent, label: 'Absent', fg: colors.criticalInk, bg: colors.criticalTint },
+                    {
+                      // Whole hours for the month total. Stripping the minutes
+                      // off formatDuration's "0h 00m" with a regex produced
+                      // "0hh"; deriving it is both correct and clearer.
+                      value: `${Math.round(summary.totalWorkedMinutes / 60)}h`,
+                      label: 'Worked',
+                      fg: colors.info,
+                      bg: colors.infoTint,
+                    },
+                  ] as const
+                ).map((tile) => (
+                  <View
+                    key={tile.label}
+                    style={[
+                      styles.summaryTile,
+                      { backgroundColor: tile.bg, borderColor: withAlpha(tile.fg, 0.22) },
+                    ]}>
+                    <Text style={[styles.summaryValue, { color: tile.fg }]}>{tile.value}</Text>
+                    <Text style={[styles.summaryLabel, { color: tile.fg }]}>{tile.label}</Text>
+                  </View>
+                ))}
               </View>
             ) : null
           }
           ListEmptyComponent={
             <EmptyState
-              title="No attendance yet"
-              message="Your punches will appear here once you check in."
+              title={`Nothing in ${month.format('MMMM')}`}
+              message="Days you check in on will appear here."
               icon={<Ionicons name="calendar-outline" size={24} color={colors.inkMuted} />}
             />
           }
-          renderItem={({ item }) => (
-            <Card style={styles.row} accent={STATUS_ACCENT[item.status] ?? colors.lineStrong}>
-              <View style={styles.dateBox}>
-                <Text style={styles.dateDay}>{dayjs(item.date).format('DD')}</Text>
-                <Text style={styles.dateMonth}>{dayjs(item.date).format('MMM')}</Text>
-              </View>
+          renderItem={({ item }) => {
+            const accent = STATUS_ACCENT[item.status] ?? colors.lineStrong;
+            const date = dayjs(item.date);
+            const worked = Number(item.workedMinutes ?? 0);
+            const late = Number(item.lateByMinutes ?? 0);
 
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={styles.weekday}>{dayjs(item.date).format('dddd')}</Text>
-                <View style={styles.punchRow}>
-                  <Ionicons name="log-in-outline" size={12} color={colors.inkMuted} />
-                  <Text style={styles.punchText}>{formatTime(item.checkInAt)}</Text>
-                  <Ionicons
-                    name="log-out-outline"
-                    size={12}
-                    color={colors.inkMuted}
-                    style={{ marginLeft: 8 }}
-                  />
-                  <Text style={styles.punchText}>{formatTime(item.checkOutAt)}</Text>
+            return (
+              <View style={[styles.card, { borderColor: withAlpha(accent, 0.28) }]}>
+                <View style={[styles.rail, { backgroundColor: accent }]} />
+
+                <View style={styles.cardBody}>
+                  {/* Row 1: which day, and how it ended up */}
+                  <View style={styles.cardTop}>
+                    <View style={[styles.dateBox, { backgroundColor: withAlpha(accent, 0.12) }]}>
+                      <Text style={[styles.dateDay, { color: accent }]}>{date.format('DD')}</Text>
+                      <Text style={styles.dateMonth}>{date.format('MMM')}</Text>
+                    </View>
+
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.weekday}>{date.format('dddd')}</Text>
+                      <Text style={styles.fullDate}>{date.format('D MMMM YYYY')}</Text>
+                    </View>
+
+                    <Badge label={humanize(item.status)} tone={STATUS_TONE[item.status] ?? 'neutral'} />
+                  </View>
+
+                  {/* Row 2: the three numbers that answer "how was that day" */}
+                  <View style={styles.statRow}>
+                    <View style={styles.stat}>
+                      <View style={styles.statHead}>
+                        <Ionicons name="log-in-outline" size={13} color={colors.inkMuted} />
+                        <Text style={styles.statLabel}>In</Text>
+                      </View>
+                      <Text style={styles.statValue}>{formatTime(item.checkInAt)}</Text>
+                    </View>
+
+                    <View style={styles.statDivider} />
+
+                    <View style={styles.stat}>
+                      <View style={styles.statHead}>
+                        <Ionicons name="log-out-outline" size={13} color={colors.inkMuted} />
+                        <Text style={styles.statLabel}>Out</Text>
+                      </View>
+                      <Text style={styles.statValue}>{formatTime(item.checkOutAt)}</Text>
+                    </View>
+
+                    <View style={styles.statDivider} />
+
+                    <View style={styles.stat}>
+                      <View style={styles.statHead}>
+                        <Ionicons name="time-outline" size={13} color={colors.inkMuted} />
+                        <Text style={styles.statLabel}>Worked</Text>
+                      </View>
+                      <Text style={[styles.statValue, worked > 0 && { color: colors.ink }]}>
+                        {formatDuration(worked)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Row 3: only when there is something to say */}
+                  {late > 0 || item.workMode === 'FIELD' ? (
+                    <View style={styles.noteRow}>
+                      {late > 0 ? (
+                        <View style={styles.note}>
+                          <Ionicons name="alert-circle-outline" size={13} color={colors.warningInk} />
+                          <Text style={styles.noteText}>{late} min late</Text>
+                        </View>
+                      ) : null}
+                      {item.workMode === 'FIELD' ? (
+                        <View style={styles.note}>
+                          <Ionicons name="navigate-outline" size={13} color={colors.info} />
+                          <Text style={[styles.noteText, { color: colors.info }]}>Field</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
-                {item.lateByMinutes > 0 ? (
-                  <Text style={styles.late}>{item.lateByMinutes} min late</Text>
-                ) : null}
               </View>
-
-              <View style={{ alignItems: 'flex-end', gap: 5 }}>
-                <Badge label={humanize(item.status)} tone={STATUS_TONE[item.status] ?? 'neutral'} />
-                <Text style={styles.worked}>{formatDuration(item.workedMinutes)}</Text>
-              </View>
-            </Card>
-          )}
+            );
+          }}
         />
       )}
     </View>
@@ -146,25 +253,111 @@ export default function AttendanceScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.plane },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { padding: spacing.lg, gap: spacing.sm },
-  summaryRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
-  summaryTile: { flex: 1, borderRadius: radius.md, padding: spacing.md, minHeight: 68, justifyContent: 'center' },
-  summaryValue: { fontSize: 22, fontFamily: fonts.extrabold, fontWeight: '800' },
-  summaryLabel: { fontSize: 10.5, fontFamily: fonts.bold, fontWeight: '700', marginTop: 2, opacity: 0.9 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: spacing.md },
-  dateBox: {
-    width: 46,
-    height: 46,
-    borderRadius: radius.sm,
+  list: { padding: spacing.lg, paddingBottom: 40 },
+
+  monthBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  monthArrow: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: colors.surface3,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateDay: { fontSize: 16, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
-  dateMonth: { fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted, textTransform: 'uppercase' },
-  weekday: { fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  punchRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  punchText: { fontSize: 11.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
-  late: { fontSize: 11, color: colors.warningInk, fontFamily: fonts.semibold, fontWeight: '600' },
-  worked: { fontSize: 11.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
+  monthLabelWrap: { alignItems: 'center', gap: 1 },
+  monthLabel: {
+    fontFamily: fonts.extrabold,
+    fontWeight: '800',
+    fontSize: 16,
+    color: colors.ink,
+    letterSpacing: -0.2,
+  },
+  todayLink: {
+    fontFamily: fonts.semibold,
+    fontWeight: '600',
+    fontSize: 11,
+    color: colors.brandStrong,
+  },
+
+  summaryRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.lg },
+  summaryTile: {
+    flex: 1,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md,
+    minHeight: 70,
+    justifyContent: 'center',
+  },
+  summaryValue: { fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 21 },
+  summaryLabel: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 10.5, marginTop: 2, opacity: 0.9 },
+
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    marginBottom: spacing.md,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    ...shadow.card,
+  },
+  rail: { width: 5 },
+  cardBody: { flex: 1, padding: spacing.lg, gap: spacing.md },
+
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dateBox: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateDay: { fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 19, letterSpacing: -0.5 },
+  dateMonth: {
+    fontFamily: fonts.bold,
+    fontWeight: '700',
+    fontSize: 9.5,
+    color: colors.inkMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  weekday: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 15, color: colors.ink },
+  fullDate: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.inkMuted, marginTop: 1 },
+
+  statRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    paddingTop: spacing.md,
+  },
+  stat: { flex: 1, gap: 3 },
+  statHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statLabel: {
+    fontFamily: fonts.bold,
+    fontWeight: '700',
+    fontSize: 10,
+    color: colors.inkMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  statValue: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 14, color: colors.ink2 },
+  statDivider: { width: 1, height: 28, backgroundColor: colors.line, marginHorizontal: spacing.sm },
+
+  noteRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  note: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  noteText: {
+    fontFamily: fonts.semibold,
+    fontWeight: '600',
+    fontSize: 11.5,
+    color: colors.warningInk,
+  },
 });

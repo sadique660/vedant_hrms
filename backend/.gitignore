@@ -20,3 +20,11 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Employee profile photos - personal data, not source. The folder is kept.
+src/images/Display_Photo/*
+!src/images/Display_Photo/.gitkeep
+
+# Attendance punch selfies - personal data, and they accumulate daily.
+src/images/daily_selfies/*
+!src/images/daily_selfies/.gitkeep

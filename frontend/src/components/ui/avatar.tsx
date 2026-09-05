@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as AvatarPrimitive from "@radix-ui/react-avatar";
 import { cn } from "@/lib/utils";
+import { resolveMediaUrl } from "@/lib/api";
 
 const Avatar = React.forwardRef<
   React.ComponentRef<typeof AvatarPrimitive.Root>,
@@ -19,11 +20,26 @@ const Avatar = React.forwardRef<
 ));
 Avatar.displayName = AvatarPrimitive.Root.displayName;
 
+/**
+ * Resolves `src` against the API origin before rendering.
+ *
+ * Uploaded photos are stored site-relative, and the API is a different host to
+ * this app in every deployment. Doing it here rather than at each call site
+ * means the sixteen places that render an employee photo cannot individually
+ * forget — and when the avatar silently degrades to initials, there is one
+ * place to look.
+ */
 const AvatarImage = React.forwardRef<
   React.ComponentRef<typeof AvatarPrimitive.Image>,
   React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Image>
->(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Image ref={ref} className={cn("aspect-square size-full object-cover", className)} {...props} />
+>(({ className, src, ...props }, ref) => (
+  <AvatarPrimitive.Image
+    ref={ref}
+    // Radix also accepts a Blob here, which is already a usable source.
+    src={typeof src === "string" ? resolveMediaUrl(src) : src}
+    className={cn("aspect-square size-full object-cover", className)}
+    {...props}
+  />
 ));
 AvatarImage.displayName = AvatarPrimitive.Image.displayName;
 

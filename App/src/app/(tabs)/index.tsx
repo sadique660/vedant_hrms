@@ -27,6 +27,9 @@ import {
   humanize,
 } from '@/lib/format';
 import { Card, SectionTitle, Badge, withAlpha, type BadgeTone } from '@/components/ui';
+import { Confetti } from '@/components/confetti';
+import { OccasionRow, OwnCelebration, isToday } from '@/components/celebrations';
+import type { Occasion } from '@/lib/types';
 
 /** Scroll distance over which the header shrinks to its compact height. */
 const COLLAPSE_DISTANCE = 90;
@@ -54,7 +57,7 @@ const QUICK_LINKS: {
   { label: 'Payslips', icon: 'wallet', href: '/payslips', bg: featureTones.payroll.tint, fg: featureTones.payroll.fg },
   { label: 'Holidays', icon: 'sunny', href: '/holidays', bg: featureTones.holidays.tint, fg: featureTones.holidays.fg },
   { label: 'Notices', icon: 'megaphone', href: '/notices', bg: featureTones.notices.tint, fg: featureTones.notices.fg },
-  { label: 'Profile', icon: 'person', href: '/profile', bg: featureTones.profile.tint, fg: featureTones.profile.fg },
+  { label: 'Celebrations', icon: 'gift', href: '/celebrations', bg: colors.roseTint, fg: colors.rose },
 ];
 
 export default function DashboardScreen() {
@@ -106,6 +109,21 @@ export default function DashboardScreen() {
   const balances = (dashboard.data?.leaveBalances ?? []) as any[];
   const holidays = (dashboard.data?.holidays ?? []) as any[];
   const notices = (dashboard.data?.notices ?? []) as any[];
+  const occasions = (dashboard.data?.occasions ?? []) as Occasion[];
+
+  /**
+   * Someone's day today, and whether it is the viewer's own.
+   *
+   * Own first: seeing "Happy birthday" addressed to you matters more than a
+   * list that happens to include you, and being in both places at once reads
+   * as a bug.
+   */
+  const todaysOccasions = occasions.filter(isToday);
+  const myOccasion = todaysOccasions.find((o) => o.id === user?.employee?.id);
+  const othersToday = todaysOccasions.filter((o) => o.id !== user?.employee?.id);
+  const upcoming = occasions
+    .filter((o) => !isToday(o) && o.id !== user?.employee?.id)
+    .slice(0, 3);
   const payslip = dashboard.data?.payslip as any;
 
   const totalAvailable = balances.reduce((sum, b) => sum + Number(b.available ?? 0), 0);
@@ -161,6 +179,12 @@ export default function DashboardScreen() {
           </Pressable>
         </View>
       </Animated.View>
+
+      {/*
+        Confetti sits above the scroll view, not inside it, so it falls across
+        the whole screen instead of scrolling away with the card.
+      */}
+      {todaysOccasions.length > 0 ? <Confetti height={460} /> : null}
 
       <Animated.ScrollView
         style={styles.scroll}
@@ -229,6 +253,33 @@ export default function DashboardScreen() {
             </Text>
           </Pressable>
         </Card>
+
+        {/* --- Celebrations -------------------------------------------------- */}
+        {myOccasion ? (
+          <View style={styles.sectionSpacing}>
+            <OwnCelebration occasion={myOccasion} name={name} />
+          </View>
+        ) : null}
+
+        {othersToday.length > 0 || upcoming.length > 0 ? (
+          <>
+            <SectionTitle
+              title={othersToday.length > 0 ? 'Celebrating today' : 'Coming up'}
+              action="All"
+              onAction={() => router.push('/celebrations')}
+              style={styles.sectionSpacing}
+            />
+            <Card accent={colors.rose}>
+              {[...othersToday, ...upcoming].map((occasion, index) => (
+                <View
+                  key={`${occasion.id}-${occasion.occasion}`}
+                  style={index > 0 ? styles.occasionDivider : undefined}>
+                  <OccasionRow occasion={occasion} />
+                </View>
+              ))}
+            </Card>
+          </>
+        ) : null}
 
         {/* --- Quick access ------------------------------------------------- */}
         <SectionTitle title="Quick access" style={styles.sectionSpacing} />
@@ -522,6 +573,7 @@ const styles = StyleSheet.create({
   overviewValue: { fontSize: 24, fontFamily: fonts.extrabold, fontWeight: '800' },
   overviewLabel: { fontSize: 10.5, fontFamily: fonts.bold, fontWeight: '700', marginTop: 2, opacity: 0.9 },
 
+  occasionDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   balanceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   dot: { width: 9, height: 9, borderRadius: 3 },

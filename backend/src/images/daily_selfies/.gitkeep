@@ -1,0 +1,6 @@
+Attendance punch selfies are written here, one or two per employee per working
+day, as the evidence behind an attendance record.
+
+The folder is tracked so a fresh clone has somewhere to write; the photos are
+not - see .gitignore. They are personal data, and they accumulate: a year of
+fifty staff is roughly 25,000 files.

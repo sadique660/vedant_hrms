@@ -13,6 +13,7 @@ const routes = require('./routes');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { prisma } = require('./config/prisma');
+const storageService = require('./services/storage.service');
 
 const app = express();
 
@@ -114,6 +115,28 @@ app.use(
 );
 
 app.use('/uploads', express.static(path.resolve(__dirname, '..', env.upload.dir)));
+
+/**
+ * Employee profile photos, served from src/images/Display_Photo.
+ *
+ * `index: false` and `dotfiles: 'deny'` because this directory sits inside the
+ * source tree: without them a request for a path that happens to be a folder
+ * would list its contents, and the .gitkeep would be fetchable.
+ */
+app.use(
+  '/images/Display_Photo',
+  express.static(storageService.AVATAR_DIR, { index: false, dotfiles: 'deny' })
+);
+
+/**
+ * Punch selfies. Same protections as the profile photos: no directory listing,
+ * no dotfiles. These are the evidence behind an attendance record, so HR needs
+ * to be able to open them - but nobody needs an index of every face on file.
+ */
+app.use(
+  '/images/daily_selfies',
+  express.static(storageService.SELFIE_DIR, { index: false, dotfiles: 'deny' })
+);
 
 app.get('/health', async (_req, res) => {
   let database = 'down';

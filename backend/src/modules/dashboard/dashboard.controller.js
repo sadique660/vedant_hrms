@@ -2,7 +2,7 @@
 
 const service = require('./dashboard.service');
 const asyncHandler = require('../../utils/asyncHandler');
-const { sendSuccess } = require('../../utils/response');
+const { sendSuccess, sendCreated } = require('../../utils/response');
 
 const ApiError = require('../../utils/ApiError');
 
@@ -57,8 +57,21 @@ const occasions = asyncHandler(async (req, res) => {
   const days = Math.min(60, Math.max(0, Number.parseInt(req.query.days, 10) || 7));
   return sendSuccess(res, {
     message: 'Upcoming occasions loaded',
-    data: await service.getUpcomingOccasions(days),
+    data: await service.getUpcomingOccasions(days, req.user.id),
   });
+});
+
+const wish = asyncHandler(async (req, res) => {
+  const result = await service.sendWish(
+    {
+      recipientId: req.params.employeeId,
+      senderUserId: req.user.id,
+      occasion: req.body.occasion === 'WORK_ANNIVERSARY' ? 'WORK_ANNIVERSARY' : 'BIRTHDAY',
+      message: typeof req.body.message === 'string' ? req.body.message.slice(0, 500) : null,
+    },
+    req
+  );
+  return sendCreated(res, { message: 'Your wish has been sent', data: result });
 });
 
 module.exports = {
@@ -70,4 +83,5 @@ module.exports = {
   payRun,
   employeePayroll,
   occasions,
+  wish,
 };

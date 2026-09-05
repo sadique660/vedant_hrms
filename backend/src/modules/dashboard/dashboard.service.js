@@ -2,6 +2,9 @@
 
 const { prisma } = require('../../config/prisma');
 const { summariseStatusCounts } = require('../../config/constants');
+const ApiError = require('../../utils/ApiError');
+const logger = require('../../utils/logger');
+const notificationService = require('../../services/notification.service');
 const {
   today,
   toDateOnly,
@@ -267,7 +270,14 @@ async function getEmployeePayroll({ limit = 10, search } = {}) {
 /* --- Birthdays & anniversaries -------------------------------------------- */
 
 /** Birthdays and work anniversaries in the next `days` days, today included. */
-async function getUpcomingOccasions(days = 7) {
+/**
+ * Upcoming birthdays and work anniversaries.
+ *
+ * `viewerUserId` is optional: when given, each entry says whether this viewer
+ * has already sent a wish this year, so the UI can show "Wished" instead of
+ * offering a button that would be rejected by the unique constraint.
+ */
+async function getUpcomingOccasions(days = 7, viewerUserId = null) {
   const now = dayjs(today()).utc();
 
   const employees = await prisma.employee.findMany({
@@ -329,7 +339,113 @@ async function getUpcomingOccasions(days = 7) {
     }
   }
 
-  return entries.sort((a, b) => a.daysAway - b.daysAway);
+  entries.sort((a, b) => a.daysAway - b.daysAway);
+
+  // Which of these has the viewer already wished, this year?
+  const todaysEntries = entries.filter((entry) => entry.daysAway === 0);
+  if (viewerUserId && todaysEntries.length > 0) {
+    const year = now.year();
+    const wishes = await prisma.birthdayWish.findMany({
+      where: {
+        senderId: viewerUserId,
+        year,
+        recipientId: { in: todaysEntries.map((entry) => entry.id) },
+      },
+      select: { recipientId: true, occasion: true },
+    });
+
+    const sent = new Set(wishes.map((w) => `${w.recipientId}:${w.occasion}`));
+    for (const entry of entries) {
+      entry.wishedByMe = sent.has(`${entry.id}:${entry.occasion}`);
+    }
+  } else {
+    for (const entry of entries) entry.wishedByMe = false;
+  }
+
+  return entries;
+}
+
+/**
+ * Records one person wishing another, and tells the recipient.
+ *
+ * Only for occasions happening today. Wishing someone a fortnight early is a
+ * mistake rather than an intention, and allowing it would burn the one wish the
+ * unique constraint permits per year.
+ */
+async function sendWish({ recipientId, senderUserId, occasion = 'BIRTHDAY', message }, req) {
+  const recipient = await prisma.employee.findFirst({
+    where: { id: recipientId, deletedAt: null },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      dateOfBirth: true,
+      dateOfJoining: true,
+      user: { select: { id: true } },
+    },
+  });
+  if (!recipient) throw ApiError.notFound('Employee not found');
+
+  const now = dayjs(today()).utc();
+  const source = occasion === 'BIRTHDAY' ? recipient.dateOfBirth : recipient.dateOfJoining;
+  if (!source) throw ApiError.badRequest('That date is not recorded for this employee.');
+
+  const occasionDate = dayjs(source).utc();
+  const isToday = occasionDate.month() === now.month() && occasionDate.date() === now.date();
+  if (!isToday) {
+    throw ApiError.badRequest(
+      occasion === 'BIRTHDAY'
+        ? 'It is not their birthday today.'
+        : 'Their work anniversary is not today.'
+    );
+  }
+
+  const year = now.year();
+
+  /**
+   * upsert, not create: the unique constraint on
+   * (recipient, sender, occasion, year) exists to stop duplicates, and a second
+   * tap should quietly succeed rather than raise a conflict at someone trying
+   * to be nice.
+   */
+  const wish = await prisma.birthdayWish.upsert({
+    where: {
+      recipientId_senderId_occasion_year: {
+        recipientId,
+        senderId: senderUserId,
+        occasion,
+        year,
+      },
+    },
+    update: message ? { message } : {},
+    create: { recipientId, senderId: senderUserId, occasion, year, message: message || null },
+  });
+
+  // Best effort: the wish is recorded either way.
+  if (recipient.user) {
+    const sender = await prisma.user.findUnique({
+      where: { id: senderUserId },
+      select: { employee: { select: { firstName: true, lastName: true } }, email: true },
+    });
+    const senderName = sender && sender.employee
+      ? `${sender.employee.firstName} ${sender.employee.lastName}`
+      : sender
+        ? sender.email
+        : 'A colleague';
+
+    await notificationService
+      .notify({
+        userId: recipient.user.id,
+        type: 'SYSTEM',
+        title: occasion === 'BIRTHDAY' ? 'Happy birthday!' : 'Happy work anniversary!',
+        message: message
+          ? `${senderName}: ${message}`
+          : `${senderName} sent you their best wishes.`,
+      })
+      .catch((error) => logger.warn(`Wish notification failed :: ${error.message}`));
+  }
+
+  return { id: wish.id, recipientId, occasion, year, wishedByMe: true };
 }
 
 /* --- Notices -------------------------------------------------------------- */
@@ -433,7 +549,7 @@ async function getEmployeeDashboard(userId, employeeId) {
       }),
       getUpcomingHolidays(employee.officeLocationId),
       getRecentNotices(userId, 4),
-      getUpcomingOccasions(7),
+      getUpcomingOccasions(7, userId),
       getLatestPayslip(employeeId),
       prisma.leaveRequest.count({ where: { employeeId, status: 'PENDING' } }),
     ]);
@@ -477,7 +593,7 @@ async function getAdminDashboard(userId) {
       getLatestPayRun(),
       getServiceLength(),
       getEmployeePayroll({ limit: 10 }),
-      getUpcomingOccasions(7),
+      getUpcomingOccasions(7, userId),
       getRecentNotices(userId, 5),
     ]);
 
@@ -485,6 +601,7 @@ async function getAdminDashboard(userId) {
 }
 
 module.exports = {
+  sendWish,
   getStats,
   getAttendanceTrend,
   getLatestPayRun,

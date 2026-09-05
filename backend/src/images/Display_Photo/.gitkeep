@@ -1,0 +1,6 @@
+Employee profile photos uploaded from the mobile app are written here.
+
+The folder is tracked so a fresh clone has somewhere to write; the photos
+themselves are not - see .gitignore. They are personal data belonging to
+employees, and version control is the wrong place for it: a photo committed
+once stays in history even after the employee asks for it to be removed.
