@@ -7,6 +7,7 @@ const authRoutes = require('../modules/auth/auth.routes');
 const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
 const employeeRoutes = require('../modules/employee/employee.routes');
 const attendanceRoutes = require('../modules/attendance/attendance.routes');
+const trackingRoutes = require('../modules/tracking/tracking.routes');
 const leaveRoutes = require('../modules/leave/leave.routes');
 const payrollRoutes = require('../modules/payroll/payroll.routes');
 const noticeRoutes = require('../modules/notice/notice.routes');
@@ -29,6 +30,7 @@ router.get('/', (_req, res) => {
         'employees',
         'departments',
         'attendance',
+        'tracking',
         'leave',
         'payroll',
         'notices',
@@ -54,6 +56,7 @@ router.use(authenticate, requirePasswordChanged);
 router.use('/dashboard', dashboardRoutes);
 router.use('/employees', employeeRoutes);
 router.use('/attendance', attendanceRoutes);
+router.use('/tracking', trackingRoutes);
 router.use('/leave', leaveRoutes);
 router.use('/payroll', payrollRoutes);
 router.use('/notices', noticeRoutes);

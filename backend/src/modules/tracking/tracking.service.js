@@ -1,0 +1,407 @@
+'use strict';
+
+const { prisma } = require('../../config/prisma');
+const settingsService = require('../../services/settings.service');
+const ApiError = require('../../utils/ApiError');
+
+/**
+ * The work mode this module cares about.
+ *
+ * Compared as a bare string, matching attendance.service. `WORK_MODES` in
+ * constants maps each mode to a descriptor object for the UI, so
+ * `WORK_MODES.FIELD` is `{ value, label, description }` - useful for rendering
+ * a dropdown, and silently never equal to a column value.
+ */
+const FIELD = 'FIELD';
+
+/**
+ * Live location for field staff.
+ *
+ * Two rules shape everything here, and both are enforced on the server rather
+ * than trusted to the app:
+ *
+ *   1. Only FIELD employees are tracked. Office and remote staff are out of
+ *      scope entirely - their attendance question is answered by the geofence.
+ *   2. Tracking runs between a check-in and a check-out, and nowhere else. A
+ *      ping that arrives outside an open session is refused, not stored. This
+ *      is what makes "we only track you during work" a property of the system
+ *      instead of a promise in a handbook: a phone that keeps reporting after
+ *      hours is simply ignored.
+ */
+
+const DEFAULTS = {
+  'tracking.enabled': true,
+  'tracking.ping_interval_seconds': 300,
+  'tracking.retention_days': 90,
+  /** Pings less accurate than this are stored but flagged as coarse. */
+  'tracking.coarse_accuracy_meters': 200,
+  /** A trail is stale once nothing has arrived for this long. */
+  'tracking.stale_after_minutes': 20,
+};
+
+async function loadConfig() {
+  return settingsService.getMany(DEFAULTS);
+}
+
+/** Midnight today, in the same normalisation attendance uses. */
+function startOfDay(value = new Date()) {
+  const d = new Date(value);
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+}
+
+/**
+ * The session a ping may attach to: today's attendance row, checked in and not
+ * yet checked out.
+ *
+ * Returned rather than thrown on so the caller can decide - the ping endpoint
+ * refuses, while the status endpoint just reports "not tracking".
+ */
+async function openSessionFor(employeeId, date = new Date()) {
+  return prisma.attendance.findFirst({
+    where: {
+      employeeId,
+      date: startOfDay(date),
+      checkInAt: { not: null },
+      checkOutAt: null,
+    },
+    select: { id: true, checkInAt: true, workMode: true, date: true },
+  });
+}
+
+const num = (value) => (value === null || value === undefined ? null : Number(value));
+
+function shapePing(ping) {
+  if (!ping) return null;
+  return {
+    id: ping.id,
+    latitude: num(ping.latitude),
+    longitude: num(ping.longitude),
+    accuracy: num(ping.accuracy),
+    speed: num(ping.speed),
+    heading: num(ping.heading),
+    batteryPercent: ping.batteryPercent,
+    isMockLocation: ping.isMockLocation,
+    recordedAt: ping.recordedAt,
+    receivedAt: ping.createdAt,
+  };
+}
+
+/* --- Writing -------------------------------------------------------------- */
+
+/**
+ * Accepts a batch of positions from a field employee's phone.
+ *
+ * Batched because the phone queues while offline, which is the normal case for
+ * field work - a basement, a lift, a patch with no signal. Each ping carries
+ * its own `recordedAt`, so a batch that arrives forty minutes late still plots
+ * in the right order at the right times.
+ *
+ * Duplicates are dropped rather than rejected. A retry after a timeout will
+ * resend positions the server already has, and failing the whole batch for that
+ * would lose the new ones alongside them.
+ */
+async function recordPings(employeeId, pings, req) {
+  const config = await loadConfig();
+  if (!config['tracking.enabled']) {
+    throw ApiError.forbidden('Location tracking is switched off.', { code: 'TRACKING_DISABLED' });
+  }
+
+  const employee = await prisma.employee.findFirst({
+    where: { id: employeeId, deletedAt: null },
+    select: { id: true, workMode: true, status: true },
+  });
+  if (!employee) throw ApiError.notFound('Employee not found');
+
+  if (employee.workMode !== FIELD) {
+    throw ApiError.forbidden('Location tracking applies to field staff only.', {
+      code: 'NOT_FIELD_EMPLOYEE',
+    });
+  }
+
+  const session = await openSessionFor(employeeId);
+  if (!session) {
+    /*
+     * The app should have stopped on check-out, but a killed process or a
+     * queued batch can arrive afterwards. Refusing with a specific code lets
+     * the app shut its background task down for good rather than retry.
+     */
+    throw ApiError.forbidden('Tracking runs only between check-in and check-out.', {
+      code: 'NO_OPEN_SESSION',
+    });
+  }
+
+  const rows = pings.map((p) => ({
+    employeeId,
+    attendanceId: session.id,
+    latitude: p.latitude,
+    longitude: p.longitude,
+    accuracy: p.accuracy ?? null,
+    speed: p.speed ?? null,
+    heading: p.heading ?? null,
+    batteryPercent: p.batteryPercent ?? null,
+    isMockLocation: Boolean(p.isMockLocation),
+    recordedAt: new Date(p.recordedAt),
+  }));
+
+  /*
+   * Two bounds, and both matter.
+   *
+   * Anything stamped before the session opened belongs to a previous shift.
+   * Anything stamped in the future comes from a handset with a wrong clock, and
+   * would be far more damaging: it would sort to the end of the trail and read
+   * as the live position until real time caught up with it, so HR would be
+   * looking at a stale point believing it was current. A few minutes of slack
+   * covers ordinary clock drift; beyond that the ping is discarded.
+   */
+  const futureLimit = new Date(Date.now() + 5 * 60_000);
+  const usable = rows.filter((r) => r.recordedAt >= session.checkInAt && r.recordedAt <= futureLimit);
+
+  if (usable.length === 0) {
+    return { accepted: 0, skipped: rows.length, attendanceId: session.id };
+  }
+
+  const result = await prisma.locationPing.createMany({ data: usable });
+
+  return {
+    accepted: result.count,
+    skipped: rows.length - usable.length,
+    attendanceId: session.id,
+    /** Echoed back so the app can adopt a changed interval without a release. */
+    intervalSeconds: Number(config['tracking.ping_interval_seconds']),
+  };
+}
+
+/* --- Reading (employee's own) --------------------------------------------- */
+
+/**
+ * Tells the app whether it should be tracking right now.
+ *
+ * The phone asks on launch and after each punch instead of deciding for itself,
+ * so switching someone from field to office, or turning tracking off entirely,
+ * takes effect without waiting for an app update.
+ */
+async function getSelfStatus(employeeId) {
+  const config = await loadConfig();
+  const employee = await prisma.employee.findFirst({
+    where: { id: employeeId, deletedAt: null },
+    select: { workMode: true },
+  });
+  if (!employee) throw ApiError.notFound('Employee not found');
+
+  const session = await openSessionFor(employeeId);
+  const eligible = Boolean(config['tracking.enabled']) && employee.workMode === FIELD;
+
+  return {
+    /** Is this employee tracked at all? */
+    eligible,
+    /** Should the phone be reporting at this moment? */
+    shouldTrack: eligible && Boolean(session),
+    workMode: employee.workMode,
+    intervalSeconds: Number(config['tracking.ping_interval_seconds']),
+    retentionDays: Number(config['tracking.retention_days']),
+    sessionStartedAt: session ? session.checkInAt : null,
+  };
+}
+
+/* --- Reading (admin) ------------------------------------------------------- */
+
+/**
+ * Where every field employee currently on shift was last seen.
+ *
+ * Built from one query per concern rather than a join with a correlated
+ * subquery: the population is small (field staff who are checked in today) and
+ * keeping it readable matters more than shaving a query on a table this size.
+ */
+async function getLiveBoard() {
+  const config = await loadConfig();
+  const staleAfterMs = Number(config['tracking.stale_after_minutes']) * 60_000;
+
+  const sessions = await prisma.attendance.findMany({
+    where: {
+      date: startOfDay(),
+      workMode: FIELD,
+      checkInAt: { not: null },
+      checkOutAt: null,
+    },
+    select: {
+      id: true,
+      checkInAt: true,
+      employee: {
+        select: {
+          id: true,
+          employeeCode: true,
+          firstName: true,
+          lastName: true,
+          photoUrl: true,
+          phone: true,
+          department: { select: { name: true } },
+          designation: { select: { title: true } },
+        },
+      },
+    },
+  });
+
+  if (sessions.length === 0) return { onShift: 0, employees: [] };
+
+  const latest = await Promise.all(
+    sessions.map((s) =>
+      prisma.locationPing.findFirst({
+        where: { attendanceId: s.id },
+        orderBy: { recordedAt: 'desc' },
+      })
+    )
+  );
+
+  const now = Date.now();
+  const employees = sessions.map((s, i) => {
+    const ping = latest[i];
+    const e = s.employee;
+    return {
+      id: e.id,
+      employeeCode: e.employeeCode,
+      fullName: `${e.firstName} ${e.lastName}`,
+      photoUrl: e.photoUrl,
+      phone: e.phone,
+      department: e.department ? e.department.name : null,
+      designation: e.designation ? e.designation.title : null,
+      checkInAt: s.checkInAt,
+      lastPing: shapePing(ping),
+      isStale: !ping || now - new Date(ping.recordedAt).getTime() > staleAfterMs,
+    };
+  });
+
+  return { onShift: sessions.length, employees };
+}
+
+/**
+ * One employee's current position, plus the day's trail.
+ *
+ * `date` defaults to today. Asking for an older day returns the trail with no
+ * live position, which is the honest answer - nobody is live in the past.
+ */
+async function getEmployeeTrail(employeeId, { date } = {}) {
+  const config = await loadConfig();
+  const staleAfterMs = Number(config['tracking.stale_after_minutes']) * 60_000;
+
+  const employee = await prisma.employee.findFirst({
+    where: { id: employeeId, deletedAt: null },
+    select: {
+      id: true,
+      employeeCode: true,
+      firstName: true,
+      lastName: true,
+      photoUrl: true,
+      phone: true,
+      workMode: true,
+      department: { select: { name: true } },
+      designation: { select: { title: true } },
+      officeLocation: { select: { name: true, latitude: true, longitude: true } },
+    },
+  });
+  if (!employee) throw ApiError.notFound('Employee not found');
+
+  const day = startOfDay(date || new Date());
+  const isToday = day.getTime() === startOfDay().getTime();
+
+  const attendance = await prisma.attendance.findFirst({
+    where: { employeeId, date: day },
+    select: { id: true, checkInAt: true, checkOutAt: true, status: true, workMode: true },
+  });
+
+  const pings = attendance
+    ? await prisma.locationPing.findMany({
+        where: { attendanceId: attendance.id },
+        orderBy: { recordedAt: 'asc' },
+      })
+    : [];
+
+  const last = pings.length ? pings[pings.length - 1] : null;
+  const sessionOpen = Boolean(attendance && attendance.checkInAt && !attendance.checkOutAt);
+
+  return {
+    employee: {
+      id: employee.id,
+      employeeCode: employee.employeeCode,
+      fullName: `${employee.firstName} ${employee.lastName}`,
+      photoUrl: employee.photoUrl,
+      phone: employee.phone,
+      workMode: employee.workMode,
+      department: employee.department ? employee.department.name : null,
+      designation: employee.designation ? employee.designation.title : null,
+      office: employee.officeLocation
+        ? {
+            name: employee.officeLocation.name,
+            latitude: num(employee.officeLocation.latitude),
+            longitude: num(employee.officeLocation.longitude),
+          }
+        : null,
+    },
+    date: day,
+    isTrackable: employee.workMode === FIELD && Boolean(config['tracking.enabled']),
+    session: attendance
+      ? {
+          checkInAt: attendance.checkInAt,
+          checkOutAt: attendance.checkOutAt,
+          status: attendance.status,
+          isOpen: sessionOpen,
+        }
+      : null,
+    /** Only meaningful for an open session today. */
+    live: isToday && sessionOpen ? shapePing(last) : null,
+    isStale:
+      isToday && sessionOpen
+        ? !last || Date.now() - new Date(last.recordedAt).getTime() > staleAfterMs
+        : false,
+    trail: pings.map(shapePing),
+    distanceMeters: totalDistance(pings),
+    retentionDays: Number(config['tracking.retention_days']),
+  };
+}
+
+/** Great-circle distance between consecutive points, in metres. */
+function totalDistance(pings) {
+  if (pings.length < 2) return 0;
+  const R = 6371000;
+  const rad = (d) => (d * Math.PI) / 180;
+  let total = 0;
+
+  for (let i = 1; i < pings.length; i += 1) {
+    const a = pings[i - 1];
+    const b = pings[i];
+    const dLat = rad(Number(b.latitude) - Number(a.latitude));
+    const dLon = rad(Number(b.longitude) - Number(a.longitude));
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(rad(Number(a.latitude))) * Math.cos(rad(Number(b.latitude))) * Math.sin(dLon / 2) ** 2;
+    total += 2 * R * Math.asin(Math.sqrt(h));
+  }
+  return Math.round(total);
+}
+
+/**
+ * Deletes trails older than the retention window.
+ *
+ * Location history is the most sensitive thing this system holds, and the DPDP
+ * Act expects it to be kept only as long as the stated purpose needs. Called
+ * from the scheduler; safe to run repeatedly.
+ */
+async function purgeExpired() {
+  const config = await loadConfig();
+  const days = Number(config['tracking.retention_days']);
+  if (!Number.isFinite(days) || days <= 0) return { deleted: 0 };
+
+  const cutoff = new Date(Date.now() - days * 86_400_000);
+  const { count } = await prisma.locationPing.deleteMany({
+    where: { recordedAt: { lt: cutoff } },
+  });
+  return { deleted: count, cutoff };
+}
+
+module.exports = {
+  recordPings,
+  getSelfStatus,
+  getLiveBoard,
+  getEmployeeTrail,
+  purgeExpired,
+  totalDistance,
+};

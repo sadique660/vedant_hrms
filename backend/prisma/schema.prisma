@@ -480,6 +480,7 @@ model Employee {
   leaveBalances     LeaveBalance[]
   payslips          Payslip[]
   gpsLogs           GpsLog[]
+  locationPings     LocationPing[]
   receivedWishes    BirthdayWish[]   @relation("WishRecipient")
   targetedNotices   NoticeRecipient[]
   jobApplication    JobApplication?
@@ -734,6 +735,7 @@ model Attendance {
 
   locations       AttendanceLocation[]
   regularizations AttendanceRegularization[]
+  locationPings   LocationPing[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -828,6 +830,51 @@ model GpsLog {
 
   @@index([employeeId, createdAt])
   @@map("gps_logs")
+}
+
+/// A position reported by a field employee's phone while they are checked in.
+///
+/// Separate from GpsLog, which records punch ATTEMPTS. This is the trail
+/// between punches, and it only exists for staff whose work mode is FIELD.
+///
+/// Two timestamps, and they are not the same thing. `recordedAt` is when the
+/// handset fixed the position; `createdAt` is when the server heard about it.
+/// They diverge whenever the phone was offline and queued its pings, which is
+/// normal for field work - and telling "was standing there at 11:04" apart from
+/// "told us at 11:40" is the difference between a trail and a guess.
+model LocationPing {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// The attendance session this belongs to. Tracking only runs between a
+  /// check-in and a check-out, so every ping has one.
+  attendanceId String     @db.Uuid
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  latitude  Decimal  @db.Decimal(10, 7)
+  longitude Decimal  @db.Decimal(10, 7)
+  /// GPS horizontal accuracy in metres, as reported by the device.
+  accuracy  Decimal? @db.Decimal(8, 2)
+  /// Ground speed in metres per second, when the device offers it.
+  speed     Decimal? @db.Decimal(8, 2)
+  /// Direction of travel in degrees from north.
+  heading   Decimal? @db.Decimal(6, 2)
+  /// Remaining charge, 0-100. Lets HR tell "stopped moving" from "phone died".
+  batteryPercent Int?
+
+  /// True when the device reported a mock-location provider. Kept rather than
+  /// rejected: a faked trail is itself worth seeing.
+  isMockLocation Boolean @default(false)
+
+  /// When the handset fixed this position.
+  recordedAt DateTime
+  /// When the server received it. Later than recordedAt for queued pings.
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId, recordedAt])
+  @@index([attendanceId, recordedAt])
+  @@map("location_pings")
 }
 
 /// Every distinct device that has authenticated. Used to spot shared devices

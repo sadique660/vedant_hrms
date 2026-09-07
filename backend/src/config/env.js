@@ -149,6 +149,9 @@ const env = {
     autoAbsentSchedule: read('CRON_AUTO_ABSENT', { fallback: '30 0 * * *' }),
     leaveAccrualSchedule: read('CRON_LEAVE_ACCRUAL', { fallback: '0 1 1 * *' }),
     noticePublishSchedule: read('CRON_NOTICE_PUBLISH', { fallback: '*/10 * * * *' }),
+    // Location history is the most sensitive thing stored, so it is aged out
+    // nightly rather than kept until somebody remembers to prune it.
+    trackingPurgeSchedule: read('CRON_TRACKING_PURGE', { fallback: '15 2 * * *' }),
   },
 
   upload: {

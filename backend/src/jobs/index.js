@@ -68,6 +68,13 @@ function startJobs() {
     return `${result.published} published, ${result.archived} archived`;
   });
 
+  // Ages out location trails past the retention window.
+  const trackingService = require('../modules/tracking/tracking.service');
+  schedule('tracking-purge', env.cron.trackingPurgeSchedule, async () => {
+    const result = await trackingService.purgeExpired();
+    return `${result.deleted} expired position(s) deleted`;
+  });
+
   logger.info(`${registered.length} job(s) scheduled`);
 }
 
