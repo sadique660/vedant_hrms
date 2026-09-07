@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Pressable,
   ActivityIndicator,
@@ -9,6 +8,7 @@ import {
   ScrollView,
   Image,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,7 +20,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImageManipulator from 'expo-image-manipulator';
 import Constants from 'expo-constants';
 
-import { getToday, checkIn, checkOut } from '@/services';
+import { getToday, checkIn, checkOut, getTrackingStatus } from '@/services';
+import { startTracking, stopTracking } from '@/lib/tracking';
+import { TrackingConsent } from '@/components/tracking-consent';
 import { api, getErrorMessage } from '@/lib/api';
 import { colors, radius, spacing, shadow, fonts } from '@/lib/theme';
 import { formatDistance, formatTime } from '@/lib/format';
@@ -224,8 +226,36 @@ export default function CheckInScreen() {
 
       const res = isCheckout ? await checkOut(payload) : await checkIn(payload);
 
+      /*
+       * Location sharing lives and dies with the shift.
+       *
+       * Started here rather than at app launch so that "we track you while you
+       * are on the clock" is literally what happens - and stopped on check-out
+       * immediately, without waiting for the server to refuse the next batch.
+       * Either way the punch itself has already succeeded, so a failure to
+       * start or stop tracking must never be reported as a failed punch.
+       */
+      let trackingNote: string | null = null;
+      try {
+        if (isCheckout) {
+          await stopTracking();
+        } else {
+          const status = await getTrackingStatus();
+          if (status.shouldTrack) {
+            const started = await startTracking(status.intervalSeconds);
+            if (!started) {
+              trackingNote =
+                'Your role shares location with HR during the shift, but the permission is not granted. Open Settings and allow location "All the time".';
+            }
+          }
+        }
+      } catch {
+        // Tracking is secondary to the punch; never fail one for the other.
+      }
+
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setResult(res?.message ?? (isCheckout ? 'Checked out.' : 'Checked in.'));
+      if (trackingNote) setError(trackingNote);
       setPhase('done');
       await queryClient.invalidateQueries({ queryKey: ['attendance'] });
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -291,6 +321,12 @@ export default function CheckInScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        {/*
+          Asked before the punch, not after: consent that arrives once tracking
+          has already started is not consent.
+        */}
+        {!isCheckout ? <TrackingConsent /> : null}
+
         {/* Geofence visual */}
         {/*
           The map is the honest version of what the server is about to check:
@@ -425,7 +461,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  headerTitle: { fontSize: 16, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  headerTitle: { fontSize: 15, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
 
   body: { padding: spacing.lg, gap: spacing.md },
 
@@ -440,17 +476,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
-  mapPlaceholderText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.inkMuted },
+  mapPlaceholderText: { fontFamily: fonts.semibold, fontSize: 11.5, color: colors.inkMuted },
 
-  statusLead: { fontSize: 18, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, textAlign: 'center' },
+  statusLead: { fontSize: 17, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, textAlign: 'center' },
   statusSub: {
-    fontFamily: fonts.regular, fontSize: 13,
+    fontFamily: fonts.regular, fontSize: 12,
     color: colors.ink2,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 18,
     paddingHorizontal: spacing.md,
   },
-  statusMeta: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.inkMuted, textAlign: 'center' },
+  statusMeta: { fontFamily: fonts.regular, fontSize: 10.5, color: colors.inkMuted, textAlign: 'center' },
 
   addressCard: {
     flexDirection: 'row',
@@ -458,7 +494,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: spacing.md,
   },
-  addressText: { flex: 1, fontSize: 13, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600', lineHeight: 18 },
+  addressText: { flex: 1, fontSize: 12, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600', lineHeight: 17 },
 
   selfieCard: { gap: spacing.md },
   selfieRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
@@ -471,8 +507,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selfieTitle: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  selfieBody: { fontFamily: fonts.regular, fontSize: 12, color: colors.inkMuted, lineHeight: 17, marginTop: 2 },
+  selfieTitle: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  selfieBody: { fontFamily: fonts.regular, fontSize: 11, color: colors.inkMuted, lineHeight: 16, marginTop: 2 },
 
   errorBox: {
     flexDirection: 'row',
@@ -482,7 +518,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: 12,
   },
-  errorText: { flex: 1, fontFamily: fonts.regular, fontSize: 12.5, color: colors.criticalInk, lineHeight: 18 },
+  errorText: { flex: 1, fontFamily: fonts.regular, fontSize: 11.5, color: colors.criticalInk, lineHeight: 17 },
 
   footer: {
     padding: spacing.lg,
@@ -507,7 +543,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cameraHint: { color: '#FFFFFF', fontSize: 14, fontFamily: fonts.semibold, fontWeight: '600' },
+  cameraHint: { color: '#FFFFFF', fontSize: 13, fontFamily: fonts.semibold, fontWeight: '600' },
   faceGuide: {
     position: 'absolute',
     alignSelf: 'center',
@@ -539,14 +575,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow.raised,
   },
-  successTitle: { fontSize: 24, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, marginTop: 20 },
+  successTitle: { fontSize: 22, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, marginTop: 20 },
   successBody: {
-    fontFamily: fonts.regular, fontSize: 14,
+    fontFamily: fonts.regular, fontSize: 13,
     color: colors.ink2,
     textAlign: 'center',
     marginTop: 8,
-    lineHeight: 20,
+    lineHeight: 19,
     paddingHorizontal: spacing.lg,
   },
-  successTime: { fontSize: 13, color: colors.inkMuted, marginTop: 6, fontFamily: fonts.semibold, fontWeight: '600' },
+  successTime: { fontSize: 12, color: colors.inkMuted, marginTop: 6, fontFamily: fonts.semibold, fontWeight: '600' },
 });

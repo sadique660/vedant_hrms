@@ -1,13 +1,13 @@
 import React from 'react';
 import {
   View,
-  Text,
   FlatList,
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
   Pressable,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import dayjs from 'dayjs';
@@ -277,14 +277,14 @@ const styles = StyleSheet.create({
   monthLabel: {
     fontFamily: fonts.extrabold,
     fontWeight: '800',
-    fontSize: 16,
+    fontSize: 15,
     color: colors.ink,
     letterSpacing: -0.2,
   },
   todayLink: {
     fontFamily: fonts.semibold,
     fontWeight: '600',
-    fontSize: 11,
+    fontSize: 10,
     color: colors.brandStrong,
   },
 
@@ -297,8 +297,8 @@ const styles = StyleSheet.create({
     minHeight: 70,
     justifyContent: 'center',
   },
-  summaryValue: { fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 21 },
-  summaryLabel: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 10.5, marginTop: 2, opacity: 0.9 },
+  summaryValue: { fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 19 },
+  summaryLabel: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 9.5, marginTop: 2, opacity: 0.9 },
 
   card: {
     backgroundColor: colors.surface,
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateDay: { fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 19, letterSpacing: -0.5 },
+  dateDay: { fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 18, letterSpacing: -0.5 },
   dateMonth: {
     fontFamily: fonts.bold,
     fontWeight: '700',
@@ -329,8 +329,8 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  weekday: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 15, color: colors.ink },
-  fullDate: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.inkMuted, marginTop: 1 },
+  weekday: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 14, color: colors.ink },
+  fullDate: { fontFamily: fonts.regular, fontSize: 10.5, color: colors.inkMuted, marginTop: 1 },
 
   statRow: {
     flexDirection: 'row',
@@ -344,12 +344,12 @@ const styles = StyleSheet.create({
   statLabel: {
     fontFamily: fonts.bold,
     fontWeight: '700',
-    fontSize: 10,
+    fontSize: 9.5,
     color: colors.inkMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  statValue: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 14, color: colors.ink2 },
+  statValue: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 13, color: colors.ink2 },
   statDivider: { width: 1, height: 28, backgroundColor: colors.line, marginHorizontal: spacing.sm },
 
   noteRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   noteText: {
     fontFamily: fonts.semibold,
     fontWeight: '600',
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: colors.warningInk,
   },
 });

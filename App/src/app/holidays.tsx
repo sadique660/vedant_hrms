@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, SectionList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, SectionList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import dayjs from 'dayjs';
@@ -113,7 +114,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { padding: spacing.lg },
   monthHeader: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontFamily: fonts.extrabold, fontWeight: '800',
     color: colors.inkMuted,
     letterSpacing: 0.8,
@@ -146,8 +147,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateDay: { fontSize: 16, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.rose },
+  dateDay: { fontSize: 15, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.rose },
   dateWeekday: { fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted, textTransform: 'uppercase' },
-  name: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  description: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.inkMuted, marginTop: 2, lineHeight: 16 },
+  name: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  description: { fontFamily: fonts.regular, fontSize: 10.5, color: colors.inkMuted, marginTop: 2, lineHeight: 15 },
 });

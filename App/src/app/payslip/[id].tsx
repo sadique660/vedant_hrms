@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -150,15 +151,15 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: 4,
   },
-  heroEyebrow: { fontSize: 10, fontFamily: fonts.extrabold, fontWeight: '800', color: 'rgba(255,255,255,0.6)', letterSpacing: 1.2 },
-  heroAmount: { fontSize: 34, fontFamily: fonts.extrabold, fontWeight: '800', color: '#FFFFFF', letterSpacing: -1 },
+  heroEyebrow: { fontSize: 9.5, fontFamily: fonts.extrabold, fontWeight: '800', color: 'rgba(255,255,255,0.6)', letterSpacing: 1.2 },
+  heroAmount: { fontSize: 31, fontFamily: fonts.extrabold, fontWeight: '800', color: '#FFFFFF', letterSpacing: -1 },
   heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-  heroDate: { fontSize: 12, color: 'rgba(255,255,255,0.7)', fontFamily: fonts.semibold, fontWeight: '600' },
+  heroDate: { fontSize: 11, color: 'rgba(255,255,255,0.7)', fontFamily: fonts.semibold, fontWeight: '600' },
 
   dayGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   dayItem: { width: '33.33%', paddingVertical: 8, gap: 1 },
-  dayValue: { fontSize: 17, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
-  dayLabel: { fontSize: 10.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
+  dayValue: { fontSize: 16, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  dayLabel: { fontSize: 9.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
 
   tableCard: { paddingVertical: 2 },
   line: {
@@ -170,11 +171,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   lineDivider: { borderTopWidth: 1, borderTopColor: colors.line },
-  lineName: { flex: 1, fontSize: 13.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
-  lineAmount: { fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  lineName: { flex: 1, fontSize: 12.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
+  lineAmount: { fontSize: 12.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
   totalLine: { borderTopWidth: 1, borderTopColor: colors.lineStrong, backgroundColor: colors.surface2 },
-  totalName: { flex: 1, fontSize: 13.5, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
-  totalAmount: { fontSize: 14.5, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  totalName: { flex: 1, fontSize: 12.5, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  totalAmount: { fontSize: 13.5, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
 
   netCard: {
     marginTop: spacing.lg,
@@ -184,14 +185,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brandTint,
     borderColor: colors.brandTintStrong,
   },
-  netLabel: { fontSize: 15, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.brandDeep },
-  netValue: { fontSize: 21, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.brandDeep, letterSpacing: -0.5 },
+  netLabel: { fontSize: 14, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.brandDeep },
+  netValue: { fontSize: 19, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.brandDeep, letterSpacing: -0.5 },
 
   footnote: {
-    fontFamily: fonts.regular, fontSize: 11,
+    fontFamily: fonts.regular, fontSize: 10,
     color: colors.inkMuted,
     textAlign: 'center',
     marginTop: spacing.lg,
-    lineHeight: 16,
+    lineHeight: 15,
   },
 });

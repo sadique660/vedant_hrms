@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Pressable, Alert } from 'react-native';
+import { View, ScrollView, StyleSheet, ActivityIndicator, RefreshControl, Pressable, Alert } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -168,24 +169,24 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.plane },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { padding: spacing.lg },
-  muted: { fontFamily: fonts.regular, fontSize: 13, color: colors.inkMuted },
+  muted: { fontFamily: fonts.regular, fontSize: 12, color: colors.inkMuted },
 
   balanceCard: { marginBottom: spacing.sm, gap: 9 },
   balanceTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 9, height: 9, borderRadius: 3 },
-  balanceName: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  balanceBig: { fontSize: 19, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  balanceName: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  balanceBig: { fontSize: 18, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
   track: { height: 7, borderRadius: 4, backgroundColor: colors.surface3, overflow: 'hidden' },
   trackFill: { height: '100%', borderRadius: 4 },
-  balanceMeta: { fontSize: 11.5, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
+  balanceMeta: { fontSize: 10.5, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
 
   requestCard: { marginBottom: spacing.sm, gap: 7 },
   requestTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  requestType: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  requestDates: { fontSize: 12.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
-  requestReason: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.ink2, lineHeight: 18 },
+  requestType: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  requestDates: { fontSize: 11.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
+  requestReason: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.ink2, lineHeight: 17 },
   noteBox: { backgroundColor: colors.surface2, borderRadius: radius.sm, padding: 9 },
-  noteText: { fontFamily: fonts.regular, fontSize: 12, color: colors.ink2, lineHeight: 17 },
+  noteText: { fontFamily: fonts.regular, fontSize: 11, color: colors.ink2, lineHeight: 16 },
   withdraw: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -193,5 +194,5 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     marginTop: 2,
   },
-  withdrawText: { fontSize: 12.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.criticalInk },
+  withdrawText: { fontSize: 11.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.criticalInk },
 });

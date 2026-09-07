@@ -159,3 +159,40 @@ export const wishColleague = (
   occasion: 'BIRTHDAY' | 'WORK_ANNIVERSARY',
   message?: string,
 ) => apiPost<{ wishedByMe: boolean }>(`/dashboard/occasions/${employeeId}/wish`, { occasion, message });
+
+/* --- Account --------------------------------------------------------------- */
+
+/**
+ * Sets a new password for the signed-in user.
+ *
+ * The server revokes every session on success - including the one making this
+ * call - so the caller must sign in again afterwards rather than carrying on
+ * with the token it already holds.
+ */
+export const changePassword = (payload: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}) => apiPost<null>('/auth/change-password', payload);
+
+/* --- Field tracking --------------------------------------------------------- */
+
+export interface TrackingStatus {
+  /** Is this employee tracked at all (field work mode, feature on)? */
+  eligible: boolean;
+  /** Should the phone be reporting right now (i.e. checked in)? */
+  shouldTrack: boolean;
+  workMode: 'OFFICE' | 'FIELD' | 'REMOTE';
+  intervalSeconds: number;
+  retentionDays: number;
+  sessionStartedAt: string | null;
+}
+
+/**
+ * Whether this phone should be sharing its location.
+ *
+ * Asked of the server rather than worked out locally, so moving someone off
+ * field work - or switching tracking off for the whole company - takes effect
+ * on the next check without waiting for an app release.
+ */
+export const getTrackingStatus = () => apiGet<TrackingStatus>('/tracking/me');

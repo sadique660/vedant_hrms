@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -68,8 +69,8 @@ const styles = StyleSheet.create({
   },
   back: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   titleWrap: { flex: 1 },
-  title: { fontSize: 17, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
-  subtitle: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.inkMuted, marginTop: 1 },
+  title: { fontSize: 16, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  subtitle: { fontFamily: fonts.regular, fontSize: 10.5, color: colors.inkMuted, marginTop: 1 },
   action: { minWidth: 34, height: 34, alignItems: 'flex-end', justifyContent: 'center' },
-  actionText: { fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.brandStrong },
+  actionText: { fontSize: 12.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.brandStrong },
 });

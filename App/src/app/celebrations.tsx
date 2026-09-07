@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, SectionList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, SectionList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import dayjs from 'dayjs';
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
   sectionHeader: {
     fontFamily: fonts.extrabold,
     fontWeight: '800',
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: colors.inkMuted,
     letterSpacing: 0.8,
     textTransform: 'uppercase',

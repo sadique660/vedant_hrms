@@ -76,6 +76,14 @@ export const IS_LOCAL_API = isDeveloperHost(
 
 const ACCESS_KEY = 'vh_access_token';
 const REFRESH_KEY = 'vh_refresh_token';
+const USER_KEY = 'vh_user';
+
+/**
+ * Android's SecureStore starts warning, then failing, on large values. A
+ * profile is a few hundred bytes, so this only ever trips on something
+ * unexpected - and when it does, not caching is the safe outcome.
+ */
+const MAX_CACHED_USER_BYTES = 1800;
 
 /**
  * Tokens live in the OS keystore, not AsyncStorage. A refresh token is a
@@ -94,9 +102,39 @@ export const tokenStore = {
     await SecureStore.setItemAsync(ACCESS_KEY, accessToken);
     await SecureStore.setItemAsync(REFRESH_KEY, refreshToken);
   },
+
+  /**
+   * The last known profile, kept beside the tokens.
+   *
+   * This is what lets a returning user land on their dashboard rather than
+   * watching the login screen while the server is asked who they are. It is a
+   * cache, never the authority - the session is only as real as the refresh
+   * token stored with it, and the server still gets the final say the moment
+   * the app can reach it.
+   */
+  async getUser<T>(): Promise<T | null> {
+    const raw = await SecureStore.getItemAsync(USER_KEY);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  },
+  async setUser(user: unknown) {
+    if (!user) {
+      await SecureStore.deleteItemAsync(USER_KEY);
+      return;
+    }
+    const raw = JSON.stringify(user);
+    if (raw.length > MAX_CACHED_USER_BYTES) return;
+    await SecureStore.setItemAsync(USER_KEY, raw);
+  },
+
   async clear() {
     await SecureStore.deleteItemAsync(ACCESS_KEY);
     await SecureStore.deleteItemAsync(REFRESH_KEY);
+    await SecureStore.deleteItemAsync(USER_KEY);
   },
 };
 
@@ -197,6 +235,25 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+/**
+ * Whether a failure means "this session is over" rather than "that did not
+ * work right now".
+ *
+ * The distinction matters on startup: a request that times out against a
+ * sleeping server must never sign someone out, because getting back in costs
+ * them a password they may not have to hand. Only the server actually refusing
+ * them ends a session.
+ *
+ * A 403 asking for a password change is explicitly not a rejection - that user
+ * is signed in, and the app has a screen for exactly this.
+ */
+export function isAuthRejection(error: unknown): boolean {
+  if (!axios.isAxiosError<ApiErrorBody>(error)) return false;
+  const status = error.response?.status;
+  if (status === 401) return true;
+  return status === 403 && error.response?.data?.code !== 'PASSWORD_CHANGE_REQUIRED';
+}
 
 /** Turns any axios/network failure into something worth showing a person. */
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong'): string {

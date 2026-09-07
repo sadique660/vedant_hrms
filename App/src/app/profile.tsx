@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   View,
-  Text,
   ScrollView,
   StyleSheet,
   ActivityIndicator,
@@ -9,6 +8,7 @@ import {
   Pressable,
   Image,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -287,6 +287,22 @@ export default function ProfileScreen() {
           <Text style={styles.serverValue}>{API_BASE_URL}</Text>
         </Card>
 
+        <SectionTitle title="Security" style={{ marginTop: spacing.xl }} />
+        <Card padded={false}>
+          <Pressable
+            onPress={() => router.push('/change-password')}
+            style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.6 }]}>
+            <View style={styles.actionIcon}>
+              <Ionicons name="key-outline" size={17} color={colors.brandStrong} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.actionLabel}>Change password</Text>
+              <Text style={styles.actionHint}>Set a new sign-in password</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={colors.inkMuted} />
+          </Pressable>
+        </Card>
+
         <Button
           label="Sign out"
           variant="danger"
@@ -346,25 +362,43 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.brandDeep,
   },
-  avatarText: { color: '#FFFFFF', fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 27 },
-  name: { fontSize: 19, fontFamily: fonts.extrabold, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' },
-  role: { fontFamily: fonts.regular, fontSize: 12.5, color: 'rgba(255,255,255,0.68)', marginTop: 3, textAlign: 'center' },
+  avatarText: { color: '#FFFFFF', fontFamily: fonts.extrabold, fontWeight: '800', fontSize: 25 },
+  name: { fontSize: 18, fontFamily: fonts.extrabold, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' },
+  role: { fontFamily: fonts.regular, fontSize: 11.5, color: 'rgba(255,255,255,0.68)', marginTop: 3, textAlign: 'center' },
 
   field: { paddingVertical: 9, borderBottomWidth: 0 },
-  fieldLabel: { fontSize: 10.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted, letterSpacing: 0.3 },
-  fieldValue: { fontSize: 14, fontFamily: fonts.semibold, fontWeight: '600', color: colors.ink, marginTop: 2 },
+  fieldLabel: { fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted, letterSpacing: 0.3 },
+  fieldValue: { fontSize: 13, fontFamily: fonts.semibold, fontWeight: '600', color: colors.ink, marginTop: 2 },
+
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    paddingHorizontal: spacing.lg,
+  },
+  actionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.brandTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionLabel: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  actionHint: { fontSize: 10.5, fontFamily: fonts.regular, color: colors.inkMuted, marginTop: 1 },
 
   noticeRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  noticeText: { flex: 1, fontFamily: fonts.regular, fontSize: 13, color: colors.ink2, lineHeight: 19 },
+  noticeText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.ink2, lineHeight: 18 },
 
-  serverLabel: { fontSize: 10.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted },
-  serverValue: { fontSize: 12.5, color: colors.ink2, marginTop: 3, fontFamily: fonts.semibold, fontWeight: '600' },
+  serverLabel: { fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted },
+  serverValue: { fontSize: 11.5, color: colors.ink2, marginTop: 3, fontFamily: fonts.semibold, fontWeight: '600' },
 
   hint: {
-    fontFamily: fonts.regular, fontSize: 11.5,
+    fontFamily: fonts.regular, fontSize: 10.5,
     color: colors.inkMuted,
     textAlign: 'center',
     marginTop: spacing.lg,
-    lineHeight: 17,
+    lineHeight: 16,
   },
 });

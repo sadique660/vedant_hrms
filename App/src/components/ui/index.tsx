@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   View,
-  Text,
   Pressable,
   ActivityIndicator,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
   type TextStyle,
   type StyleProp,
 } from 'react-native';
+import { Text } from './text';
 import { colors, radius, shadow, spacing, type, fonts } from '@/lib/theme';
 
 /* --- Card ---------------------------------------------------------------- */
@@ -273,7 +273,7 @@ export const textStyles = StyleSheet.create({
   body: { ...type.body, color: colors.ink2 },
   label: { ...type.label, color: colors.ink },
   caption: { ...type.caption, color: colors.inkMuted, textTransform: 'uppercase' },
-  muted: { fontSize: 12, color: colors.inkMuted, fontFamily: fonts.medium, fontWeight: '500' },
+  muted: { fontSize: 11, color: colors.inkMuted, fontFamily: fonts.medium, fontWeight: '500' },
 });
 
 const styles = StyleSheet.create({
@@ -301,14 +301,14 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: spacing.lg,
   },
-  buttonLabel: { fontSize: 15, fontFamily: fonts.bold, fontWeight: '700' },
+  buttonLabel: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700' },
   badge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
     alignSelf: 'flex-start',
   },
-  badgeText: { fontSize: 11, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: 0.2 },
+  badgeText: { fontSize: 10, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: 0.2 },
   sectionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   sectionTitle: { ...type.section, color: colors.ink },
-  sectionAction: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.brandStrong },
+  sectionAction: { fontSize: 12, fontFamily: fonts.bold, fontWeight: '700', color: colors.brandStrong },
   empty: { alignItems: 'center', paddingVertical: 44, paddingHorizontal: spacing.xl, gap: 8 },
   emptyIcon: {
     width: 56,
@@ -327,9 +327,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 4,
   },
-  emptyTitle: { fontSize: 15, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  emptyMessage: { fontFamily: fonts.regular, fontSize: 13, color: colors.inkMuted, textAlign: 'center', lineHeight: 19 },
+  emptyTitle: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  emptyMessage: { fontFamily: fonts.regular, fontSize: 12, color: colors.inkMuted, textAlign: 'center', lineHeight: 18 },
   statPill: { flex: 1, borderRadius: radius.md, padding: spacing.md, gap: 2, minHeight: 66 },
-  statValue: { fontSize: 20, fontFamily: fonts.extrabold, fontWeight: '800' },
-  statLabel: { fontSize: 11, fontFamily: fonts.semibold, fontWeight: '600', opacity: 0.85 },
+  statValue: { fontSize: 19, fontFamily: fonts.extrabold, fontWeight: '800' },
+  statLabel: { fontSize: 10, fontFamily: fonts.semibold, fontWeight: '600', opacity: 0.85 },
 });

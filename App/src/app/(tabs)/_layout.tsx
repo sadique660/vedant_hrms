@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Tabs } from 'expo-router/js-tabs';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -118,7 +119,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 2 },
-  tabLabel: { fontSize: 11, fontFamily: fonts.semibold, fontWeight: '600', color: colors.inkMuted },
+  tabLabel: { fontSize: 10, fontFamily: fonts.semibold, fontWeight: '600', color: colors.inkMuted },
   tabLabelActive: { color: colors.brandStrong, fontFamily: fonts.bold, fontWeight: '700' },
   fab: {
     width: 58,

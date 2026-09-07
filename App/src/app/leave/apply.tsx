@@ -1,15 +1,14 @@
 import React from 'react';
 import {
   View,
-  Text,
   ScrollView,
   StyleSheet,
   Pressable,
-  TextInput,
   Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -258,7 +257,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.plane },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { padding: spacing.lg },
-  label: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink2, marginBottom: 9 },
+  label: { fontSize: 12, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink2, marginBottom: 9 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
@@ -272,7 +271,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   chipActive: { borderColor: colors.brand, backgroundColor: colors.brandTint },
-  chipText: { fontSize: 12.5, fontFamily: fonts.semibold, fontWeight: '600', color: colors.ink2 },
+  chipText: { fontSize: 11.5, fontFamily: fonts.semibold, fontWeight: '600', color: colors.ink2 },
   chipTextActive: { color: colors.brandDeep, fontFamily: fonts.bold, fontWeight: '700' },
   dot: { width: 8, height: 8, borderRadius: 3 },
   dateRow: { flexDirection: 'row', gap: spacing.md },
@@ -287,8 +286,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.md,
   },
-  dateLabel: { fontSize: 10.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
-  dateValue: { fontSize: 13, color: colors.ink, fontFamily: fonts.bold, fontWeight: '700', marginTop: 1 },
+  dateLabel: { fontSize: 9.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
+  dateValue: { fontSize: 12, color: colors.ink, fontFamily: fonts.bold, fontWeight: '700', marginTop: 1 },
   textArea: {
     minHeight: 96,
     backgroundColor: colors.surface,
@@ -296,7 +295,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     borderRadius: radius.md,
     padding: spacing.md,
-    fontFamily: fonts.regular, fontSize: 14,
+    fontFamily: fonts.regular, fontSize: 13,
     color: colors.ink,
   },
   input: {
@@ -306,7 +305,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    fontFamily: fonts.regular, fontSize: 14,
+    fontFamily: fonts.regular, fontSize: 13,
     color: colors.ink,
   },
   previewCard: {
@@ -317,7 +316,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.infoTint,
     borderColor: colors.infoTint,
   },
-  previewText: { flex: 1, fontSize: 12.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600', lineHeight: 18 },
+  previewText: { flex: 1, fontSize: 11.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600', lineHeight: 17 },
   warnBox: {
     flexDirection: 'row',
     gap: 8,
@@ -327,7 +326,7 @@ const styles = StyleSheet.create({
     padding: 11,
     marginTop: spacing.md,
   },
-  warnText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.warningInk, lineHeight: 17 },
+  warnText: { flex: 1, fontFamily: fonts.regular, fontSize: 11, color: colors.warningInk, lineHeight: 16 },
   errorBox: {
     flexDirection: 'row',
     gap: 8,
@@ -337,6 +336,6 @@ const styles = StyleSheet.create({
     padding: 11,
     marginTop: spacing.md,
   },
-  errorText: { flex: 1, fontFamily: fonts.regular, fontSize: 12.5, color: colors.criticalInk, lineHeight: 18 },
-  hint: { fontFamily: fonts.regular, fontSize: 11, color: colors.inkMuted, textAlign: 'center', marginTop: 8 },
+  errorText: { flex: 1, fontFamily: fonts.regular, fontSize: 11.5, color: colors.criticalInk, lineHeight: 17 },
+  hint: { fontFamily: fonts.regular, fontSize: 10, color: colors.inkMuted, textAlign: 'center', marginTop: 8 },
 });

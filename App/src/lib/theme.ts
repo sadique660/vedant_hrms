@@ -110,12 +110,12 @@ export const shadow = {
 } as const;
 
 export const type = {
-  display: { fontSize: 30, fontWeight: '700' as const, letterSpacing: -0.6 },
-  title: { fontSize: 20, fontWeight: '700' as const, letterSpacing: -0.3 },
-  section: { fontSize: 15, fontWeight: '700' as const, letterSpacing: -0.1 },
-  body: { fontSize: 14, fontWeight: '500' as const },
-  label: { fontSize: 13, fontWeight: '600' as const },
-  caption: { fontSize: 11, fontWeight: '600' as const, letterSpacing: 0.3 },
+  display: { fontSize: 27, fontWeight: '700' as const, letterSpacing: -0.6 },
+  title: { fontSize: 19, fontWeight: '700' as const, letterSpacing: -0.3 },
+  section: { fontSize: 14, fontWeight: '700' as const, letterSpacing: -0.1 },
+  body: { fontSize: 13, fontWeight: '500' as const },
+  label: { fontSize: 12, fontWeight: '600' as const },
+  caption: { fontSize: 10, fontWeight: '600' as const, letterSpacing: 0.3 },
 } as const;
 
 /**

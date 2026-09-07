@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { View, Image, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarImage: { width: '100%', height: '100%', borderRadius: 21 },
-  avatarText: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 14 },
+  avatarText: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 13 },
   badge: {
     position: 'absolute',
     right: -2,
@@ -163,10 +164,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.surface,
   },
-  name: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 14, color: colors.ink },
-  meta: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.inkMuted, marginTop: 1 },
-  error: { fontFamily: fonts.semibold, fontSize: 11, color: colors.criticalInk, marginTop: 3 },
-  when: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 11.5 },
+  name: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 13, color: colors.ink },
+  meta: { fontFamily: fonts.regular, fontSize: 10.5, color: colors.inkMuted, marginTop: 1 },
+  error: { fontFamily: fonts.semibold, fontSize: 10, color: colors.criticalInk, marginTop: 3 },
+  when: { fontFamily: fonts.bold, fontWeight: '700', fontSize: 10.5 },
   wishButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -177,9 +178,9 @@ const styles = StyleSheet.create({
     minWidth: 78,
     justifyContent: 'center',
   },
-  wishButtonText: { color: '#FFFFFF', fontFamily: fonts.bold, fontWeight: '700', fontSize: 12.5 },
+  wishButtonText: { color: '#FFFFFF', fontFamily: fonts.bold, fontWeight: '700', fontSize: 11.5 },
   wished: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  wishedText: { color: colors.goodInk, fontFamily: fonts.bold, fontWeight: '700', fontSize: 12 },
+  wishedText: { color: colors.goodInk, fontFamily: fonts.bold, fontWeight: '700', fontSize: 11 },
 
   hero: {
     borderRadius: radius.lg,
@@ -201,16 +202,16 @@ const styles = StyleSheet.create({
   heroTitle: {
     fontFamily: fonts.extrabold,
     fontWeight: '800',
-    fontSize: 19,
+    fontSize: 18,
     color: '#FFFFFF',
     textAlign: 'center',
     marginTop: 4,
   },
   heroBody: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 12,
     color: 'rgba(255,255,255,0.85)',
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 18,
   },
 });

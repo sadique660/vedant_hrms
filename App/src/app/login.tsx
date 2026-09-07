@@ -1,15 +1,13 @@
 import React from 'react';
 import {
   View,
-  Text,
-  TextInput,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   Pressable,
-  Alert,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,13 +37,12 @@ export default function LoginScreen() {
     setError(null);
     try {
       const user = await login(email.trim(), password);
-      if (user.mustChangePassword) {
-        Alert.alert(
-          'Password change required',
-          'Your password must be changed before you can use the app. Please sign in on the web portal once to set a new password.',
-        );
-      }
-      router.replace('/');
+      /*
+       * A temporary password leads to one place. The server blocks everything
+       * else until it is replaced, so sending them to the dashboard would only
+       * produce a screen where nothing works.
+       */
+      router.replace(user.mustChangePassword ? '/change-password' : '/');
     } catch (e) {
       setError(getErrorMessage(e, 'Could not sign you in'));
     } finally {
@@ -197,20 +194,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoText: { color: '#FFFFFF', fontSize: 16, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: -0.2 },
-  logoSub: { color: 'rgba(255,255,255,0.55)', fontSize: 9, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: 3 },
+  logoText: { color: '#FFFFFF', fontSize: 15, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: -0.2 },
+  logoSub: { color: 'rgba(255,255,255,0.55)', fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: 3 },
   heroTitle: {
     color: '#FFFFFF',
-    fontSize: 28,
+    fontSize: 23,
     fontFamily: fonts.extrabold, fontWeight: '800',
-    lineHeight: 35,
+    lineHeight: 29,
     letterSpacing: -0.6,
-    maxWidth: 300,
+    maxWidth: 290,
   },
   heroBody: {
     color: 'rgba(255,255,255,0.72)',
-    fontFamily: fonts.regular, fontSize: 14,
-    lineHeight: 21,
+    fontFamily: fonts.regular, fontSize: 13,
+    lineHeight: 20,
     marginTop: 10,
     maxWidth: 320,
   },
@@ -219,15 +216,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxl,
-    paddingBottom: 40,
-    gap: spacing.lg,
+    // The sheet is the part people actually touch, so it gets more room than
+    // the hero above it - fields that sit closer to the edge than to each
+    // other read as cramped, whatever the type size.
+    paddingHorizontal: 24,
+    paddingTop: 30,
+    paddingBottom: 44,
+    gap: 18,
   },
-  formTitle: { fontSize: 24, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  formSub: { fontFamily: fonts.regular, fontSize: 13, color: colors.inkMuted, marginTop: -10 },
+  formTitle: { fontSize: 22, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
+  formSub: { fontFamily: fonts.regular, fontSize: 12, color: colors.inkMuted, marginTop: -10 },
   field: { gap: 7 },
-  label: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink2 },
+  label: { fontSize: 12, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink2 },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface2,
     paddingHorizontal: 14,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.ink, padding: 0 },
+  input: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.ink, padding: 0 },
   errorBox: {
     flexDirection: 'row',
     gap: 8,
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     padding: 11,
   },
-  errorText: { flex: 1, fontFamily: fonts.regular, fontSize: 12.5, color: colors.criticalInk, lineHeight: 18 },
+  errorText: { flex: 1, fontFamily: fonts.regular, fontSize: 11.5, color: colors.criticalInk, lineHeight: 17 },
   noteBox: {
     flexDirection: 'row',
     gap: 8,
@@ -257,6 +257,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: 12,
   },
-  noteText: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: colors.ink2, lineHeight: 18 },
-  server: { fontFamily: fonts.regular, fontSize: 10.5, color: colors.inkMuted, textAlign: 'center' },
+  noteText: { flex: 1, fontFamily: fonts.regular, fontSize: 11, color: colors.ink2, lineHeight: 17 },
+  server: { fontFamily: fonts.regular, fontSize: 9.5, color: colors.inkMuted, textAlign: 'center' },
 });

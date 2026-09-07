@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
+import { View, FlatList, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -137,9 +138,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     marginTop: 6,
   },
-  title: { flex: 1, fontSize: 14.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink, lineHeight: 20 },
+  title: { flex: 1, fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink, lineHeight: 19 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' },
-  date: { fontSize: 11, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
-  content: { fontFamily: fonts.regular, fontSize: 13, color: colors.ink2, lineHeight: 19 },
-  more: { fontSize: 11.5, color: colors.brandStrong, fontFamily: fonts.bold, fontWeight: '700' },
+  date: { fontSize: 10, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
+  content: { fontFamily: fonts.regular, fontSize: 12, color: colors.ink2, lineHeight: 18 },
+  more: { fontSize: 10.5, color: colors.brandStrong, fontFamily: fonts.bold, fontWeight: '700' },
 });

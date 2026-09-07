@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Image, StyleSheet, ActivityIndicator } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Ionicons } from '@expo/vector-icons';
 
 import { colors, radius, spacing, fonts, shadow } from '@/lib/theme';
@@ -289,7 +290,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 6,
     bottom: 4,
-    fontSize: 9,
+    fontSize: 9.5,
     fontFamily: fonts.medium,
     color: colors.ink2,
     backgroundColor: 'rgba(255,255,255,0.75)',
@@ -310,5 +311,5 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: radius.sm,
   },
-  offscreenText: { flex: 1, fontSize: 10.5, fontFamily: fonts.semibold, color: colors.ink2 },
+  offscreenText: { flex: 1, fontSize: 9.5, fontFamily: fonts.semibold, color: colors.ink2 },
 });

@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, Alert, Image } from 'react-native';
+import { View, ScrollView, StyleSheet, Pressable, Alert, Image } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -88,6 +89,14 @@ const SECTIONS: { title: string; items: Item[] }[] = [
         href: '/profile',
         bg: featureTones.profile.tint,
         fg: featureTones.profile.fg,
+      },
+      {
+        label: 'Change password',
+        hint: 'Update your sign-in password',
+        icon: 'key',
+        href: '/change-password',
+        bg: colors.brandTint,
+        fg: colors.brandStrong,
       },
     ],
   },
@@ -192,7 +201,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  headerTitle: { fontSize: 22, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
+  headerTitle: { fontSize: 20, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
   body: { padding: spacing.lg },
 
   profileCard: {
@@ -213,10 +222,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  avatarText: { color: '#FFFFFF', fontFamily: fonts.bold, fontWeight: '700', fontSize: 17 },
+  avatarText: { color: '#FFFFFF', fontFamily: fonts.bold, fontWeight: '700', fontSize: 16 },
   avatarImage: { width: '100%', height: '100%' },
-  profileName: { color: '#FFFFFF', fontSize: 16, fontFamily: fonts.bold, fontWeight: '700' },
-  profileMeta: { color: 'rgba(255,255,255,0.65)', fontFamily: fonts.regular, fontSize: 12, marginTop: 2 },
+  profileName: { color: '#FFFFFF', fontSize: 15, fontFamily: fonts.bold, fontWeight: '700' },
+  profileMeta: { color: 'rgba(255,255,255,0.65)', fontFamily: fonts.regular, fontSize: 11, marginTop: 2 },
 
   group: {
     backgroundColor: colors.surface,
@@ -229,8 +238,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: spacing.lg },
   rowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   rowIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  rowLabel: { fontSize: 14.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  rowHint: { fontFamily: fonts.regular, fontSize: 12, color: colors.inkMuted, marginTop: 1.5 },
+  rowLabel: { fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  rowHint: { fontFamily: fonts.regular, fontSize: 11, color: colors.inkMuted, marginTop: 1.5 },
 
   signOut: {
     flexDirection: 'row',
@@ -244,6 +253,6 @@ const styles = StyleSheet.create({
     borderColor: colors.criticalTint,
     backgroundColor: colors.criticalTint,
   },
-  signOutText: { fontSize: 15, fontFamily: fonts.bold, fontWeight: '700', color: colors.criticalInk },
-  version: { textAlign: 'center', fontFamily: fonts.regular, fontSize: 11, color: colors.inkMuted, marginTop: spacing.lg },
+  signOutText: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.criticalInk },
+  version: { textAlign: 'center', fontFamily: fonts.regular, fontSize: 10, color: colors.inkMuted, marginTop: spacing.lg },
 });

@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, FlatList, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
+import { View, FlatList, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -106,11 +107,11 @@ const styles = StyleSheet.create({
   list: { padding: spacing.lg, gap: spacing.sm },
   card: { gap: spacing.md },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  month: { fontSize: 15, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
-  period: { fontSize: 11.5, color: colors.inkMuted, marginTop: 2, fontFamily: fonts.semibold, fontWeight: '600' },
+  month: { fontSize: 14, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  period: { fontSize: 10.5, color: colors.inkMuted, marginTop: 2, fontFamily: fonts.semibold, fontWeight: '600' },
   amountRow: { flexDirection: 'row', alignItems: 'center' },
   eyebrow: { fontSize: 9.5, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.inkMuted, letterSpacing: 1 },
-  net: { fontSize: 24, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.6, marginTop: 2 },
+  net: { fontSize: 22, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.6, marginTop: 2 },
   splitRow: {
     flexDirection: 'row',
     borderTopWidth: 1,
@@ -118,6 +119,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   splitItem: { flex: 1, gap: 2 },
-  splitLabel: { fontSize: 10.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
-  splitValue: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  splitLabel: { fontSize: 9.5, color: colors.inkMuted, fontFamily: fonts.bold, fontWeight: '700' },
+  splitValue: { fontSize: 12, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
 });

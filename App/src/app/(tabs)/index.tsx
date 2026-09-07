@@ -1,13 +1,14 @@
 import React from 'react';
 import {
   View,
-  Text,
   Animated,
   Image,
   StyleSheet,
   Pressable,
   RefreshControl,
+  useWindowDimensions,
 } from 'react-native';
+import { Text, MAX_FONT_SCALE } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +34,10 @@ import type { Occasion } from '@/lib/types';
 
 /** Scroll distance over which the header shrinks to its compact height. */
 const COLLAPSE_DISTANCE = 90;
+
+/** Quick-access grid geometry. Three tiles a row, edge to edge. */
+const GRID_COLUMNS = 3;
+const GRID_GAP = spacing.md;
 
 const STATUS_TONE: Record<string, BadgeTone> = {
   PRESENT: 'good',
@@ -64,6 +69,20 @@ export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const user = useAuth((s) => s.user);
+  const { width: screenWidth } = useWindowDimensions();
+
+  /**
+   * The tile width, measured rather than guessed.
+   *
+   * This grid used to size its tiles at 30.9% each. Three of those plus the two
+   * 12dp gaps between them came to a hair over 100% of the row, so flex-wrap
+   * pushed the third tile onto the next line and left the right third of every
+   * row empty. Deriving the width from the actual screen leaves no rounding to
+   * overflow on, at any screen size.
+   */
+  const tileWidth = Math.floor(
+    (screenWidth - spacing.lg * 2 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
+  );
 
   const dashboard = useQuery({ queryKey: ['dashboard', 'me'], queryFn: getMyDashboard });
   const today = useQuery({ queryKey: ['attendance', 'today'], queryFn: getToday });
@@ -87,8 +106,8 @@ export default function DashboardScreen() {
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
-  const subGreetingHeight = scrollY.interpolate({ ...clamp, outputRange: [16, 0] });
-  const greetingSize = scrollY.interpolate({ ...clamp, outputRange: [17, 15] });
+  const subGreetingHeight = scrollY.interpolate({ ...clamp, outputRange: [20, 0] });
+  const greetingSize = scrollY.interpolate({ ...clamp, outputRange: [16, 14] });
 
   const refreshing = dashboard.isRefetching || today.isRefetching;
   const onRefresh = () => {
@@ -158,11 +177,22 @@ export default function DashboardScreen() {
             </Animated.View>
 
             <View style={{ flex: 1 }}>
-              <Animated.Text style={[styles.greeting, { fontSize: greetingSize }]}>
+              {/*
+                Both lines are pinned to one line and capped at the same font
+                ceiling as the rest of the app. Left to grow, a long name wrapped
+                the greeting onto a second line and pushed the job title into the
+                fixed-height box below it, where the header's collapse animation
+                clipped it in half.
+              */}
+              <Animated.Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                style={[styles.greeting, { fontSize: greetingSize }]}>
                 {greeting()}, {name}
               </Animated.Text>
               <Animated.Text
                 numberOfLines={1}
+                maxFontSizeMultiplier={MAX_FONT_SCALE}
                 style={[
                   styles.subGreeting,
                   { opacity: subGreetingOpacity, height: subGreetingHeight },
@@ -288,7 +318,11 @@ export default function DashboardScreen() {
             <Pressable
               key={link.href}
               onPress={() => router.push(link.href as never)}
-              style={({ pressed }) => [styles.gridItem, pressed && { opacity: 0.7 }]}>
+              style={({ pressed }) => [
+                styles.gridItem,
+                { width: tileWidth },
+                pressed && { opacity: 0.7 },
+              ]}>
               <View
                 style={[
                   styles.gridIcon,
@@ -455,8 +489,17 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 26,
     borderBottomRightRadius: 26,
     overflow: 'hidden',
-    // No zIndex: the today card is meant to overlap the band's lower edge, so
-    // the scroll content has to paint on top of it.
+    /*
+     * The band paints above the list, so cards slide underneath it.
+     *
+     * It used to be the other way round, to let the today card poke up into
+     * the blue - but paint order is not selective, so every other card and
+     * section heading rode over the band as well, and scrolling drew "Quick
+     * access" straight across the greeting. Android orders by elevation rather
+     * than zIndex, so both are set.
+     */
+    zIndex: 10,
+    elevation: 8,
   },
   headerGlow: {
     position: 'absolute',
@@ -487,9 +530,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.28)',
   },
   avatarImage: { width: '100%', height: '100%' },
-  avatarText: { color: '#FFFFFF', fontFamily: fonts.bold, fontWeight: '700', fontSize: 15 },
-  greeting: { color: '#FFFFFF', fontSize: 17, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: -0.3 },
-  subGreeting: { color: 'rgba(255,255,255,0.62)', fontFamily: fonts.regular, fontSize: 12, marginTop: 1 },
+  avatarText: { color: '#FFFFFF', fontFamily: fonts.bold, fontWeight: '700', fontSize: 14 },
+  greeting: { color: '#FFFFFF', fontSize: 16, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: -0.3 },
+  subGreeting: { color: 'rgba(255,255,255,0.62)', fontFamily: fonts.regular, fontSize: 11, lineHeight: 15, marginTop: 1 },
   bell: {
     width: 40,
     height: 40,
@@ -510,16 +553,16 @@ const styles = StyleSheet.create({
     borderColor: colors.brandDeep,
   },
 
-  scroll: { flex: 1, marginTop: -26 },
-  scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: 96 },
+  scroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 96 },
 
   todayCard: { ...shadow.raised, gap: spacing.md },
   todayTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  eyebrow: { fontSize: 10, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.inkMuted, letterSpacing: 1 },
-  bigClock: { fontSize: 32, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -1, marginTop: 2 },
+  eyebrow: { fontSize: 9.5, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.inkMuted, letterSpacing: 1 },
+  bigClock: { fontSize: 29, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -1, marginTop: 2 },
   punchRow: { flexDirection: 'row', gap: 16, marginTop: 6 },
   punchItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  punchText: { fontSize: 12.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
+  punchText: { fontSize: 11.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
   shiftRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -528,7 +571,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
     paddingTop: spacing.md,
   },
-  shiftText: { fontSize: 11.5, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600', flexShrink: 1 },
+  shiftText: { fontSize: 10.5, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600', flexShrink: 1 },
   shiftDivider: { color: colors.line, marginHorizontal: 2 },
   punchButton: {
     height: 50,
@@ -541,13 +584,12 @@ const styles = StyleSheet.create({
   },
   punchButtonOut: { backgroundColor: colors.accent },
   punchButtonDone: { backgroundColor: colors.surface3 },
-  punchButtonText: { color: '#FFFFFF', fontSize: 15, fontFamily: fonts.bold, fontWeight: '700' },
+  punchButtonText: { color: '#FFFFFF', fontSize: 14, fontFamily: fonts.bold, fontWeight: '700' },
 
   sectionSpacing: { marginTop: spacing.xxl },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP },
   gridItem: {
-    width: '30.9%',
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -559,7 +601,7 @@ const styles = StyleSheet.create({
   },
   gridIconRing: { borderWidth: 1.5 },
   gridIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  gridLabel: { fontSize: 11.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink2 },
+  gridLabel: { fontSize: 10.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink2 },
 
   overviewRow: { flexDirection: 'row', gap: spacing.md },
   overviewTile: {
@@ -570,20 +612,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
   },
-  overviewValue: { fontSize: 24, fontFamily: fonts.extrabold, fontWeight: '800' },
-  overviewLabel: { fontSize: 10.5, fontFamily: fonts.bold, fontWeight: '700', marginTop: 2, opacity: 0.9 },
+  overviewValue: { fontSize: 22, fontFamily: fonts.extrabold, fontWeight: '800' },
+  overviewLabel: { fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', marginTop: 2, opacity: 0.9 },
 
   occasionDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   balanceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   dot: { width: 9, height: 9, borderRadius: 3 },
-  balanceName: { flex: 1, fontSize: 13.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
-  balanceValue: { fontSize: 15, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  balanceName: { flex: 1, fontSize: 12.5, color: colors.ink2, fontFamily: fonts.semibold, fontWeight: '600' },
+  balanceValue: { fontSize: 14, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
 
   payCard: { gap: spacing.md },
   payTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  payAmount: { fontSize: 26, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.7, marginTop: 2 },
-  payPeriod: { fontSize: 11.5, color: colors.inkMuted, marginTop: 2, fontFamily: fonts.semibold, fontWeight: '600' },
+  payAmount: { fontSize: 24, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink, letterSpacing: -0.7, marginTop: 2 },
+  payPeriod: { fontSize: 10.5, color: colors.inkMuted, marginTop: 2, fontFamily: fonts.semibold, fontWeight: '600' },
   paySplit: {
     flexDirection: 'row',
     borderTopWidth: 1,
@@ -591,8 +633,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
   },
   paySplitItem: { flex: 1, gap: 2 },
-  paySplitLabel: { fontSize: 11, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
-  paySplitValue: { fontSize: 14, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  paySplitLabel: { fontSize: 10, color: colors.inkMuted, fontFamily: fonts.semibold, fontWeight: '600' },
+  paySplitValue: { fontSize: 13, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
 
   holidayRow: {
     flexDirection: 'row',
@@ -609,12 +651,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  holidayDay: { fontSize: 15, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
+  holidayDay: { fontSize: 14, fontFamily: fonts.extrabold, fontWeight: '800', color: colors.ink },
   holidayMonth: { fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.inkMuted, textTransform: 'uppercase' },
-  holidayName: { fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
-  holidayMeta: { fontFamily: fonts.regular, fontSize: 11, color: colors.inkMuted, marginTop: 1 },
+  holidayName: { fontSize: 12.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink },
+  holidayMeta: { fontFamily: fonts.regular, fontSize: 10, color: colors.inkMuted, marginTop: 1 },
 
   noticeTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 4 },
-  noticeTitle: { flex: 1, fontSize: 13.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink, lineHeight: 19 },
-  noticeBody: { fontFamily: fonts.regular, fontSize: 12.5, color: colors.ink2, lineHeight: 18 },
+  noticeTitle: { flex: 1, fontSize: 12.5, fontFamily: fonts.bold, fontWeight: '700', color: colors.ink, lineHeight: 18 },
+  noticeBody: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.ink2, lineHeight: 17 },
 });

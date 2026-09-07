@@ -16,6 +16,14 @@ import {
 } from '@expo-google-fonts/poppins';
 
 import { useAuth } from '@/store/auth';
+/*
+ * Imported for its side effect: defining the background location task.
+ *
+ * Android restarts the JS runtime to deliver a location, and the task has to
+ * already exist at that moment - registering it inside a screen would be too
+ * late, because no screen has mounted yet.
+ */
+import '@/lib/tracking';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -38,7 +46,7 @@ const queryClient = new QueryClient({
  * frame before the token check came back.
  */
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isBootstrapping, bootstrap } = useAuth();
+  const { isAuthenticated, isBootstrapping, bootstrap, user } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -47,19 +55,31 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, [bootstrap]);
 
   /**
-   * Safety net: take the splash down after 6 seconds no matter what.
+   * Two safety nets, and the order between them matters.
    *
-   * Holding the splash until bootstrap finishes gives a clean start, but it
-   * also means any hang below - a wedged keystore read, a request with no
-   * timeout - leaves a person staring at a logo with nothing to tap. Whatever
-   * has gone wrong, the UI underneath can at least say so.
+   * Holding the splash until bootstrap finishes gives a clean start, but any
+   * hang below leaves a person staring at a logo with nothing to tap. So the
+   * splash comes down early - revealing the loading spinner, which is honest
+   * about not knowing yet.
+   *
+   * What it must NOT do is declare the session over. The old version flipped
+   * `isBootstrapping` at the same moment, and with the flag down and the answer
+   * still outstanding the router read "not signed in" and pushed a valid
+   * session to the login screen. Bootstrap reads local storage now and answers
+   * in milliseconds, so the long timer exists only for a genuinely wedged
+   * start - better a late login screen than a permanent spinner.
    */
   React.useEffect(() => {
-    const timer = setTimeout(() => {
+    const splashTimer = setTimeout(() => {
       SplashScreen.hideAsync().catch(() => {});
+    }, 3000);
+    const giveUpTimer = setTimeout(() => {
       useAuth.setState((s) => (s.isBootstrapping ? { isBootstrapping: false } : s));
-    }, 6000);
-    return () => clearTimeout(timer);
+    }, 20000);
+    return () => {
+      clearTimeout(splashTimer);
+      clearTimeout(giveUpTimer);
+    };
   }, []);
 
   React.useEffect(() => {
@@ -67,13 +87,27 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     SplashScreen.hideAsync().catch(() => {});
 
     const inAuthScreen = segments[0] === 'login';
+    const inPasswordScreen = segments[0] === 'change-password';
 
     if (!isAuthenticated && !inAuthScreen) {
       router.replace('/login');
+    } else if (isAuthenticated && user?.mustChangePassword && !inPasswordScreen) {
+      /*
+       * A temporary password gets one destination and no others.
+       *
+       * The server refuses every route except the password change itself while
+       * this flag is set, so letting someone reach the dashboard would only
+       * show them a screen where each tap fails with a 403. This is enforced on
+       * every render rather than only after login, so it also catches a cold
+       * start with a stored session.
+       */
+      router.replace('/change-password');
     } else if (isAuthenticated && inAuthScreen) {
       router.replace('/');
     }
-  }, [isAuthenticated, isBootstrapping, segments, router]);
+    // Nothing bounces someone OFF the password screen: reaching it from the
+    // profile is a normal thing to do.
+  }, [isAuthenticated, isBootstrapping, segments, router, user?.mustChangePassword]);
 
   if (isBootstrapping) {
     return (
@@ -118,6 +152,7 @@ export default function RootLayout() {
               animation: 'slide_from_right',
             }}>
             <Stack.Screen name="login" options={{ animation: 'fade' }} />
+            <Stack.Screen name="change-password" />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen
               name="check-in"
