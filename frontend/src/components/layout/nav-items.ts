@@ -4,6 +4,7 @@ import {
   Bell,
   Wallet,
   CalendarCheck,
+  Navigation,
   ListChecks,
   Building2,
   Network,
@@ -49,6 +50,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Attendance", href: "/attendance", icon: CalendarCheck },
+      { label: "Field team", href: "/attendance/live", icon: Navigation, roles: ADMIN },
       { label: "Leave", href: "/leave", icon: ListChecks, badgeKey: "pendingLeaves" },
       { label: "Payroll", href: "/payroll", icon: Wallet },
       { label: "Notices", href: "/notices", icon: Bell, badgeKey: "notifications" },

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { EmployeeStatusBadge } from "@/components/employees/status-badge";
+import { LiveLocation } from "@/components/tracking/live-location";
 import {
   archiveEmployee,
   getEmployee,
@@ -91,6 +92,7 @@ function SectionCard({
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "employment", label: "Employment" },
+  { key: "location", label: "Live location", fieldOnly: true },
   { key: "salary", label: "Salary & Bank" },
   { key: "background", label: "Education & Experience" },
   { key: "leave", label: "Leave" },
@@ -172,7 +174,15 @@ export default function EmployeeProfilePage() {
   const isAdmin = useAuthStore((state) => state.isAdmin());
 
   const employeeId = params.id;
-  const [tab, setTab] = React.useState<TabKey>("overview");
+  /*
+   * The opening tab can be named in the URL, so "Track" in the employee list
+   * lands on the map rather than on the overview with one more click to make.
+   */
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const [tab, setTab] = React.useState<TabKey>(
+    TABS.some((t) => t.key === requestedTab) ? (requestedTab as TabKey) : "overview",
+  );
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["employee", employeeId],
@@ -349,9 +359,14 @@ export default function EmployeeProfilePage() {
         </CardContent>
       </Card>
 
-      {/* Tabs */}
+      {/*
+        Tabs. "Live location" is hidden for office and remote staff rather than
+        shown empty: a tab that exists but never has anything in it reads as a
+        broken feature, and offering to track someone the system does not track
+        invites the wrong expectation.
+      */}
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
-        {TABS.map((item) => (
+        {TABS.filter((item) => !("fieldOnly" in item) || data.workMode === "FIELD").map((item) => (
           <button
             key={item.key}
             type="button"
@@ -368,6 +383,8 @@ export default function EmployeeProfilePage() {
           </button>
         ))}
       </div>
+
+      {tab === "location" && <LiveLocation employeeId={employeeId} />}
 
       {tab === "overview" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

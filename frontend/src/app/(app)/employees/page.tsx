@@ -4,15 +4,16 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import {
-  Search,
-  UserPlus,
+  Archive,
   ChevronLeft,
   ChevronRight,
-  Users,
-  TriangleAlert,
-  RefreshCw,
-  Archive,
   KeyRound,
+  Navigation,
+  RefreshCw,
+  Search,
+  TriangleAlert,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -299,14 +300,33 @@ export default function EmployeesPage() {
                     </TableCell>
 
                     <TableCell className="pr-5 text-right">
-                      {employee.hasLogin ? (
-                        <Badge variant="brand">
-                          <KeyRound className="size-3" aria-hidden />
-                          Has login
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">No login</Badge>
-                      )}
+                      <div className="flex items-center justify-end gap-1.5">
+                        {/*
+                          Field staff get a way straight to their trail. The
+                          work mode is only otherwise visible inside the
+                          profile, so without this HR would have to open each
+                          person to find out who is even trackable.
+                        */}
+                        {employee.workMode === "FIELD" && !employee.deletedAt ? (
+                          <Link
+                            href={`/employees/${employee.id}?tab=location`}
+                            className="inline-flex items-center gap-1 rounded-full border border-brand/25 bg-brand-tint px-2 py-0.5 text-[11px] font-medium text-brand-deep transition-colors hover:bg-brand-tint-strong"
+                            title="See where they are"
+                          >
+                            <Navigation className="size-3" aria-hidden />
+                            Track
+                          </Link>
+                        ) : null}
+
+                        {employee.hasLogin ? (
+                          <Badge variant="brand">
+                            <KeyRound className="size-3" aria-hidden />
+                            Has login
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline">No login</Badge>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
