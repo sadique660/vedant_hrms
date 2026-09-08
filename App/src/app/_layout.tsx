@@ -24,6 +24,7 @@ import { useAuth } from '@/store/auth';
  * late, because no screen has mounted yet.
  */
 import '@/lib/tracking';
+import { useTrackingSync } from '@/lib/tracking-sync';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -53,6 +54,18 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  /*
+   * Put the background tracker back in step with the server on every launch and
+   * every return to the foreground. Check-in alone was not enough: a reboot, a
+   * force-stop or an update leaves an open shift with nothing reporting, and
+   * neither the employee nor HR gets told.
+   *
+   * Held until the session is real and usable - a request made while the token
+   * is still being read, or while a temporary password blocks every route, only
+   * produces a 401 or 403 to swallow.
+   */
+  useTrackingSync(isAuthenticated && !isBootstrapping && !user?.mustChangePassword);
 
   /**
    * Two safety nets, and the order between them matters.

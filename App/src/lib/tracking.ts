@@ -1,7 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Device from 'expo-device';
 import * as Battery from 'expo-battery';
 
 import { api } from '@/lib/api';
@@ -191,42 +190,70 @@ export async function requestTrackingPermission(): Promise<PermissionOutcome> {
   return 'granted';
 }
 
-export async function startTracking(intervalSeconds: number): Promise<boolean> {
-  if (!Device.isDevice) return false;
-  if (await isTracking()) return true;
+/** Why tracking could not start, for a message worth showing someone. */
+export type StartOutcome = 'started' | 'restarted' | 'no-permission' | 'failed';
 
+export async function startTracking(intervalSeconds: number): Promise<StartOutcome> {
   const permission = await Location.getBackgroundPermissionsAsync();
-  if (!permission.granted) return false;
+  if (!permission.granted) return 'no-permission';
+
+  /*
+   * Always re-register, even when updates are already running.
+   *
+   * A task registration outlives the app that created it: it survives an
+   * upgrade, because installing over an existing app keeps its data. An earlier
+   * version returned early on "already running", which meant a phone carried on
+   * with whatever options were in force the first time it ever checked in - so
+   * a fix to those options could be shipped, installed, and have no effect at
+   * all, on exactly the devices that needed it.
+   *
+   * The interval is server-driven too, so "already running" was never a reason
+   * to skip: it is a reason to restart with what the server says now.
+   */
+  const wasRunning = await isTracking();
+  if (wasRunning) await stopTracking();
 
   const intervalMs = Math.max(60, intervalSeconds) * 1000;
 
-  await Location.startLocationUpdatesAsync(TRACKING_TASK, {
-    accuracy: Location.Accuracy.Balanced,
-    timeInterval: intervalMs,
-    /*
-     * A distance floor as well as a time floor. Someone sitting in a customer's
-     * office for an hour does not need twelve identical positions, and the
-     * battery saved is the difference between the app being tolerated and being
-     * force-stopped.
-     */
-    distanceInterval: 50,
-    /*
-     * Android hands locations over in batches when it feels like it. Asking for
-     * roughly two intervals of deferral lets it coalesce wake-ups, which is
-     * much cheaper than being woken for every single fix.
-     */
-    deferredUpdatesInterval: intervalMs * 2,
-    deferredUpdatesDistance: 100,
-    pausesUpdatesAutomatically: false,
-    showsBackgroundLocationIndicator: true,
-    foregroundService: {
-      notificationTitle: 'VedantHR — on shift',
-      notificationBody: 'Sharing your location with HR until you check out.',
-      notificationColor: '#1E40AF',
-    },
-  });
-
-  return true;
+  try {
+    await Location.startLocationUpdatesAsync(TRACKING_TASK, {
+      accuracy: Location.Accuracy.Balanced,
+      timeInterval: intervalMs,
+      /*
+       * Time is the only trigger. This is deliberate and was once wrong.
+       *
+       * distanceInterval becomes setMinUpdateDistanceMeters() on the platform
+       * location request, and it does not soften the timer - it overrides it.
+       * At 50m a phone that has not moved emits nothing at all, so an employee
+       * parked at a customer for two hours simply disappears from the map, and
+       * a stationary one never appears on it. That is indistinguishable from a
+       * dead battery, which is the one thing this feature must not be.
+       *
+       * Repeated positions from someone sitting still are the point: they are
+       * how HR knows the phone is alive and where it is.
+       *
+       * The zero is explicit, not omitted: Accuracy.Balanced defaults this to
+       * 100m, so leaving it out is just as broken and far harder to spot.
+       */
+      distanceInterval: 0,
+      /*
+       * No deferred updates. They exist to batch deliveries and save wake-ups,
+       * but the foreground service is keeping this process alive regardless, so
+       * the saving is marginal - while the cost is a second mechanism that can
+       * quietly delay a position beyond the cadence HR was promised.
+       */
+      pausesUpdatesAutomatically: false,
+      showsBackgroundLocationIndicator: true,
+      foregroundService: {
+        notificationTitle: 'VedantHR — on shift',
+        notificationBody: 'Sharing your location with HR until you check out.',
+        notificationColor: '#1E40AF',
+      },
+    });
+    return wasRunning ? 'restarted' : 'started';
+  } catch {
+    return 'failed';
+  }
 }
 
 export async function stopTracking(): Promise<void> {

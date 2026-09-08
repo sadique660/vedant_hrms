@@ -3,6 +3,7 @@
 const { prisma } = require('../../config/prisma');
 const settingsService = require('../../services/settings.service');
 const ApiError = require('../../utils/ApiError');
+const { today, toDateOnly } = require('../../utils/datetime');
 
 /**
  * The work mode this module cares about.
@@ -43,10 +44,24 @@ async function loadConfig() {
   return settingsService.getMany(DEFAULTS);
 }
 
-/** Midnight today, in the same normalisation attendance uses. */
-function startOfDay(value = new Date()) {
-  const d = new Date(value);
-  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+/**
+ * Midnight today, in the same normalisation attendance uses.
+ *
+ * This has to go through the shared helpers, and the reason is not cosmetic.
+ * The previous version built the key from the SERVER's local calendar
+ * (`Date.UTC(d.getFullYear(), ...)`), while attendance writes its `date` column
+ * from the office timezone. On a UTC host those agree for most of the day and
+ * disagree between 00:00 and 05:30 IST, when it is already tomorrow in the
+ * office and still today in UTC.
+ *
+ * In that window every ping looked up an attendance row dated yesterday, found
+ * no open session, and came back NO_OPEN_SESSION - which the app treats as
+ * permanent and shuts its background task down for. An early shift could
+ * therefore lose tracking for the whole day, and the trail HR opened would be
+ * the wrong day's.
+ */
+function startOfDay(value) {
+  return value ? toDateOnly(value) : today();
 }
 
 /**
@@ -56,7 +71,7 @@ function startOfDay(value = new Date()) {
  * Returned rather than thrown on so the caller can decide - the ping endpoint
  * refuses, while the status endpoint just reports "not tracking".
  */
-async function openSessionFor(employeeId, date = new Date()) {
+async function openSessionFor(employeeId, date) {
   return prisma.attendance.findFirst({
     where: {
       employeeId,
@@ -300,7 +315,7 @@ async function getEmployeeTrail(employeeId, { date } = {}) {
   });
   if (!employee) throw ApiError.notFound('Employee not found');
 
-  const day = startOfDay(date || new Date());
+  const day = startOfDay(date);
   const isToday = day.getTime() === startOfDay().getTime();
 
   const attendance = await prisma.attendance.findFirst({

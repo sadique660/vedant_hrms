@@ -242,10 +242,19 @@ export default function CheckInScreen() {
         } else {
           const status = await getTrackingStatus();
           if (status.shouldTrack) {
-            const started = await startTracking(status.intervalSeconds);
-            if (!started) {
+            /*
+             * Say which thing went wrong. "Tracking did not start" sends someone
+             * to the wrong settings screen, and HR only ever sees the symptom -
+             * an employee on shift with no trail, which looks the same whether
+             * the permission was refused or the phone was in a lift.
+             */
+            const outcome = await startTracking(status.intervalSeconds);
+            if (outcome === 'no-permission') {
               trackingNote =
-                'Your role shares location with HR during the shift, but the permission is not granted. Open Settings and allow location "All the time".';
+                'Your role shares location with HR during the shift, but the permission is not granted. Open Settings > Apps > VedantHR > Permissions > Location and choose "Allow all the time".';
+            } else if (outcome === 'failed') {
+              trackingNote =
+                'Location sharing could not start on this phone. Check that location is switched on, then check out and back in.';
             }
           }
         }
@@ -301,6 +310,23 @@ export default function CheckInScreen() {
         <Text style={styles.successTitle}>{isCheckout ? 'Checked out' : 'Checked in'}</Text>
         <Text style={styles.successBody}>{result}</Text>
         <Text style={styles.successTime}>{formatTime(new Date())}</Text>
+
+        {/*
+          Anything that went wrong AROUND the punch belongs here.
+          
+          This screen used to render only `result`, so the note explaining that
+          location sharing could not start was written to state nothing
+          displayed. The punch succeeded, the employee saw a tick, and the one
+          message that would have told them to fix a permission was invisible -
+          leaving HR looking at "No signal" with no way to find out why.
+        */}
+        {error ? (
+          <View style={styles.successNote}>
+            <Ionicons name="alert-circle" size={16} color={colors.warningInk} />
+            <Text style={styles.successNoteText}>{error}</Text>
+          </View>
+        ) : null}
+
         <Button label="Done" onPress={() => router.back()} style={{ marginTop: 26, minWidth: 180 }} />
       </View>
     );
@@ -566,6 +592,23 @@ const styles = StyleSheet.create({
   },
   shutterInner: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFFFF' },
 
+  successNote: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'flex-start',
+    backgroundColor: colors.warningTint,
+    borderRadius: radius.md,
+    padding: 12,
+    marginTop: 22,
+    marginHorizontal: spacing.xl,
+  },
+  successNoteText: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+    color: colors.warningInk,
+    lineHeight: 17,
+  },
   successRing: {
     width: 96,
     height: 96,
