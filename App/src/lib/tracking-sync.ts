@@ -2,7 +2,7 @@ import * as React from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { getTrackingStatus } from '@/services';
-import { flushQueue, isTracking, startTracking, stopTracking } from '@/lib/tracking';
+import { flushQueue, isTracking, needsRestart, startTracking, stopTracking } from '@/lib/tracking';
 
 /**
  * Keeps the phone's background task in step with what the server says.
@@ -24,17 +24,20 @@ import { flushQueue, isTracking, startTracking, stopTracking } from '@/lib/track
  * opened or brought back to the foreground.
  */
 
-/**
- * Whether this launch has already re-registered the task.
+/*
+ * A running tracker is left alone unless its options are out of date.
  *
- * The first sync of a launch restarts a running tracker rather than leaving it
- * alone, because a task registration survives an app upgrade: a phone that
- * registered under an older version keeps using that version's options until
- * something re-registers it. Later foregrounds only start a tracker that is not
- * running, so opening the app twenty times a day does not tear the foreground
- * service down and rebuild it twenty times.
+ * The first version of this restarted the task on the first sync of every
+ * launch, to cover a phone still running options registered by an older build
+ * - a registration survives an upgrade, because installing over an app keeps
+ * its data. That was the right problem and much too broad a fix: it meant
+ * every launch stopped the location foreground service and started it again,
+ * with a GPS request behind it, while the dashboard was mounting. On ColorOS
+ * that was enough to crash the app on open, repeatedly.
+ *
+ * The options now carry a version. A phone whose running task predates the
+ * current one restarts exactly once; every other launch touches nothing.
  */
-let restartedThisLaunch = false;
 
 async function sync(): Promise<void> {
   /*
@@ -65,7 +68,7 @@ async function sync(): Promise<void> {
     const running = await isTracking();
 
     if (status.shouldTrack) {
-      if (!running || !restartedThisLaunch) {
+      if (!running || (await needsRestart())) {
         await startTracking(status.intervalSeconds);
       }
     } else if (running) {
@@ -74,8 +77,6 @@ async function sync(): Promise<void> {
     }
   } catch {
     // Nothing useful to do here; the next foreground retries.
-  } finally {
-    restartedThisLaunch = true;
   }
 }
 

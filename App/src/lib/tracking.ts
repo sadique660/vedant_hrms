@@ -106,7 +106,22 @@ export async function queuedCount(): Promise<number> {
  */
 const STATE_FILE = `${FileSystem.documentDirectory}tracking-state.json`;
 
+/**
+ * Bumped by hand whenever the options passed to startLocationUpdatesAsync
+ * change in a way a running task needs to pick up.
+ *
+ * A task registration outlives the app that created it - installing over an
+ * existing app keeps its data - so a phone can keep running with the options
+ * from whenever it first checked in. This is how a restart is triggered for
+ * exactly those phones, and only those: comparing a stored number is cheap,
+ * where restarting unconditionally meant tearing the foreground service down
+ * and rebuilding it on every single launch.
+ */
+const TRACKING_OPTIONS_VERSION = 2;
+
 export interface TrackingState {
+  /** The options version the running task was registered with. */
+  optionsVersion: number | null;
   /** When Android last handed the task a position. */
   lastFixAt: string | null;
   /** How many positions have been delivered since tracking was last started. */
@@ -121,6 +136,7 @@ export interface TrackingState {
 }
 
 const EMPTY_STATE: TrackingState = {
+  optionsVersion: null,
   lastFixAt: null,
   fixCount: 0,
   lastSentAt: null,
@@ -155,6 +171,15 @@ async function resetState(): Promise<void> {
   } catch {
     // ignored
   }
+}
+
+/**
+ * Whether a task that is already running needs restarting to pick up options
+ * this build would pass. False for the overwhelmingly common case, which is
+ * the point.
+ */
+export async function needsRestart(): Promise<boolean> {
+  return (await getTrackingState()).optionsVersion !== TRACKING_OPTIONS_VERSION;
 }
 
 /**
@@ -447,9 +472,19 @@ export async function startTracking(intervalSeconds: number): Promise<StartOutco
      * read, every single time they looked.
      */
     if (!wasRunning) await resetState();
+    await recordState({ optionsVersion: TRACKING_OPTIONS_VERSION });
 
-    // After the reset, so the position it reports is counted rather than wiped.
-    void reportPositionNow();
+    /*
+     * Only for a genuinely new session, and never on a restart.
+     *
+     * This used to run on every call, and every app launch called this to
+     * re-register the task - so opening the app tore down the foreground
+     * service, rebuilt it, and fired a GPS request, all while the dashboard
+     * was mounting. On ColorOS that was enough to put the app into a crash
+     * loop. A new session is the only moment the immediate position is worth
+     * anything anyway: on a restart there is already a trail.
+     */
+    if (!wasRunning) void reportPositionNow();
 
     return wasRunning ? 'restarted' : 'started';
   } catch (error) {
