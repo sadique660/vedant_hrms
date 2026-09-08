@@ -244,6 +244,60 @@ async function batteryPercent(): Promise<number | null> {
   }
 }
 
+/**
+ * Sends one position straight away, without waiting for the interval.
+ *
+ * `startLocationUpdatesAsync` schedules the first delivery a full interval
+ * away, so for five minutes after a check-in the app said "waiting for the
+ * first position" and HR's map said "no positions recorded" - the exact pair
+ * of messages that a genuinely broken tracker also produces. Nobody could tell
+ * a healthy first five minutes from a failure, which is precisely the
+ * confusion this whole feature keeps running into.
+ *
+ * A one-shot fix collapses that window. It also proves the chain end to end -
+ * permission, fix, network, server - at the moment tracking starts, rather
+ * than an interval later when whoever pressed the button has put the phone
+ * away.
+ *
+ * Fire-and-forget on purpose: a punch must never wait on a GPS lock, and any
+ * failure here is recorded for the diagnostics panel rather than raised.
+ */
+async function reportPositionNow(): Promise<void> {
+  try {
+    const location = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+
+    const ping: QueuedPing = {
+      latitude: location.coords.latitude,
+      longitude: location.coords.longitude,
+      accuracy: location.coords.accuracy ?? null,
+      speed: location.coords.speed ?? null,
+      heading: location.coords.heading ?? null,
+      batteryPercent: await batteryPercent(),
+      isMockLocation: Boolean((location as { mocked?: boolean }).mocked),
+      recordedAt: new Date(location.timestamp).toISOString(),
+    };
+
+    const previous = await getTrackingState();
+    await recordState({
+      lastFixAt: new Date().toISOString(),
+      fixCount: previous.fixCount + 1,
+    });
+
+    const pending = [...(await readQueue()), ping];
+    const result = await flush(pending);
+
+    if (result.sent) await clearQueue();
+    else if (!result.stop) await writeQueue(pending);
+  } catch (error) {
+    await recordState({
+      lastError: `Could not read this phone's position: ${(error as Error).message}`,
+      lastErrorAt: new Date().toISOString(),
+    });
+  }
+}
+
 TaskManager.defineTask(TRACKING_TASK, async ({ data, error }) => {
   /*
    * An error here is the OS telling us why it cannot give us a position -
@@ -393,6 +447,10 @@ export async function startTracking(intervalSeconds: number): Promise<StartOutco
      * read, every single time they looked.
      */
     if (!wasRunning) await resetState();
+
+    // After the reset, so the position it reports is counted rather than wiped.
+    void reportPositionNow();
+
     return wasRunning ? 'restarted' : 'started';
   } catch (error) {
     await recordState({
