@@ -3,7 +3,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View, StyleSheet } from 'react-native';
+import { ActivityIndicator, View, StyleSheet, Alert } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
 import {
@@ -25,6 +25,12 @@ import { useAuth } from '@/store/auth';
  */
 import '@/lib/tracking';
 import { useTrackingSync } from '@/lib/tracking-sync';
+/*
+ * Imported above the app itself: the module installs a global error handler as
+ * a side effect, and an error thrown while the tree is still being built would
+ * otherwise be lost before anything was watching for it.
+ */
+import { ErrorBoundary, readLastCrash, clearLastCrash } from '@/components/error-boundary';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -66,6 +72,29 @@ function AuthGate({ children }: { children: React.ReactNode }) {
    * produces a 401 or 403 to swallow.
    */
   useTrackingSync(isAuthenticated && !isBootstrapping && !user?.mustChangePassword);
+
+  /*
+   * Report a crash that killed the app last time.
+   *
+   * The boundary can only catch what React throws while rendering. Anything
+   * else - a background task, a promise nobody awaited - takes the process
+   * down before any UI can react, and the app simply vanishes. The global
+   * handler writes the error down on the way out; this is the other half,
+   * showing it on the next launch so a silent death leaves something behind.
+   *
+   * Cleared once shown, so the same crash is reported once rather than at
+   * every launch forever.
+   */
+  React.useEffect(() => {
+    void readLastCrash().then((crash) => {
+      if (!crash) return;
+      Alert.alert(
+        'The app closed unexpectedly',
+        `${crash.message}\n\n${(crash.stack ?? '').split('\n').slice(0, 6).join('\n')}`,
+        [{ text: 'OK', onPress: () => void clearLastCrash() }],
+      );
+    });
+  }, []);
 
   /**
    * Two safety nets, and the order between them matters.
@@ -154,27 +183,29 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <SafeAreaProvider>
-        <StatusBar style="light" />
-        <AuthGate>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.plane },
-              animation: 'slide_from_right',
-            }}>
-            <Stack.Screen name="login" options={{ animation: 'fade' }} />
-            <Stack.Screen name="change-password" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="check-in"
-              options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-            />
-          </Stack>
-        </AuthGate>
-      </SafeAreaProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider>
+          <StatusBar style="light" />
+          <AuthGate>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.plane },
+                animation: 'slide_from_right',
+              }}>
+              <Stack.Screen name="login" options={{ animation: 'fade' }} />
+              <Stack.Screen name="change-password" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen
+                name="check-in"
+                options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+              />
+            </Stack>
+          </AuthGate>
+        </SafeAreaProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 
