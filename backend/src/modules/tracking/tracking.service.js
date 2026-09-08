@@ -3,6 +3,7 @@
 const { prisma } = require('../../config/prisma');
 const settingsService = require('../../services/settings.service');
 const ApiError = require('../../utils/ApiError');
+const logger = require('../../utils/logger');
 const { today, toDateOnly } = require('../../utils/datetime');
 
 /**
@@ -172,10 +173,36 @@ async function recordPings(employeeId, pings, req) {
   const usable = rows.filter((r) => r.recordedAt >= session.checkInAt && r.recordedAt <= futureLimit);
 
   if (usable.length === 0) {
+    /*
+     * Logged, and at warn, because this is the one outcome that looks like
+     * success from both ends. The phone gets a 201 and clears its queue; HR
+     * gets an empty map and a "no positions" notice identical to a handset
+     * that never reported at all. The usual cause is a device clock far enough
+     * out that every position sorts before the check-in it belongs to, and
+     * without a line in the log there is nothing to tell that apart from a
+     * denied permission.
+     */
+    logger.warn(
+      `Tracking: all ${rows.length} ping(s) outside session window for employee ${employeeId} ` +
+        `(session opened ${session.checkInAt.toISOString()}, ` +
+        `pings ${rows[0].recordedAt.toISOString()}..${rows[rows.length - 1].recordedAt.toISOString()})`
+    );
     return { accepted: 0, skipped: rows.length, attendanceId: session.id };
   }
 
   const result = await prisma.locationPing.createMany({ data: usable });
+
+  /*
+   * One line per accepted batch, at info so it survives production's log level.
+   * Morgan's access log runs at debug and is therefore invisible in a deployed
+   * environment, which left no way to answer the first question worth asking
+   * when a trail is empty: is the handset reporting at all? A refusal already
+   * logs through the error handler; this is the other half.
+   */
+  logger.info(
+    `Tracking: ${result.count} ping(s) from employee ${employeeId} ` +
+      `(${rows.length - usable.length} skipped, session ${session.id})`
+  );
 
   return {
     accepted: result.count,
