@@ -35,6 +35,7 @@ import { formatDate, formatDuration, formatTime, getInitials } from "@/lib/forma
 import { cn } from "@/lib/utils";
 import type { AttendanceStatus } from "@/types";
 import { SelfieViewer } from "@/components/attendance/selfie-viewer";
+import { TrackDialog } from "@/components/attendance/track-dialog";
 import { WORK_MODE_HINT, WORK_MODE_LABEL } from "@/types";
 
 const STATUS_VARIANT: Record<
@@ -317,6 +318,9 @@ function DailyRoster() {
                   (l) => l.punchType === "CHECK_IN",
                 );
                 const selfies = (row.attendance?.locations ?? []).filter((l) => l.selfieUrl);
+                // Field mode is per-day: someone moved to the office last week
+                // still has a trail for the days they were out.
+                const canTrack = row.workMode === "FIELD" && Boolean(row.attendance);
 
                 return (
                   <TableRow key={row.employee.id}>
@@ -380,71 +384,89 @@ function DailyRoster() {
                     </TableCell>
 
                     <TableCell className="hidden pr-5 xl:table-cell">
-                      {checkIn ? (
-                        <div className="flex items-center gap-2 text-[11px]">
-                          {/*
-                            Distance only means "violation" for office staff. A
-                            field rep 9 km away is doing their job, so the same
-                            number must not be painted red for them.
-                          */}
-                          {row.workMode === "FIELD" ? (
-                            <span
-                              className="flex min-w-0 items-center gap-1 text-info"
-                              title={
-                                row.punchLocation?.accuracyMeters
-                                  ? `GPS accurate to ~${row.punchLocation.accuracyMeters} m`
-                                  : undefined
-                              }
-                            >
-                              <Navigation className="size-3 shrink-0" aria-hidden />
-                              <span className="truncate">
-                                {row.punchLocation?.address ??
-                                  row.punchLocation?.distanceLabel ??
-                                  "in the field"}
+                      <div className="flex items-center gap-2 text-[11px]">
+                        {checkIn ? (
+                          <>
+                            {/*
+                              Distance only means "violation" for office staff. A
+                              field rep 9 km away is doing their job, so the same
+                              number must not be painted red for them.
+                            */}
+                            {row.workMode === "FIELD" ? (
+                              <span
+                                className="flex min-w-0 items-center gap-1 text-info"
+                                title={
+                                  row.punchLocation?.accuracyMeters
+                                    ? `GPS accurate to ~${row.punchLocation.accuracyMeters} m`
+                                    : undefined
+                                }
+                              >
+                                <Navigation className="size-3 shrink-0" aria-hidden />
+                                <span className="truncate">
+                                  {row.punchLocation?.address ??
+                                    row.punchLocation?.distanceLabel ??
+                                    "in the field"}
+                                </span>
                               </span>
-                            </span>
-                          ) : (
-                            <span
-                              className={cn(
-                                "flex items-center gap-1",
-                                checkIn.isWithinGeofence ? "text-good-ink" : "text-critical-ink",
-                              )}
-                            >
-                              {checkIn.isWithinGeofence ? (
-                                <MapPin className="size-3" aria-hidden />
-                              ) : (
-                                <MapPinOff className="size-3" aria-hidden />
-                              )}
-                              {checkIn.distanceMeters
-                                ? `${Math.round(Number(checkIn.distanceMeters))}m`
-                                : "no GPS"}
-                            </span>
-                          )}
-                          {selfies.map((location) => (
-                            <SelfieViewer
-                              key={location.id}
-                              location={location}
-                              employeeName={row.employee.fullName}
-                              date={formatDate(data?.date)}
-                            />
-                          ))}
-                          {checkIn.deviceModel && (
-                            <span
-                              className="flex items-center gap-1 text-ink-muted"
-                              title={checkIn.deviceModel}
-                            >
-                              <Smartphone className="size-3" aria-hidden />
-                            </span>
-                          )}
-                          {checkIn.isMockLocation && (
-                            <Badge variant="critical">Mocked</Badge>
-                          )}
-                        </div>
-                      ) : row.attendance?.source === "MANUAL" ? (
-                        <Badge variant="outline">Manual entry</Badge>
-                      ) : (
-                        <span className="text-[11px] text-ink-muted">—</span>
-                      )}
+                            ) : (
+                              <span
+                                className={cn(
+                                  "flex items-center gap-1",
+                                  checkIn.isWithinGeofence ? "text-good-ink" : "text-critical-ink",
+                                )}
+                              >
+                                {checkIn.isWithinGeofence ? (
+                                  <MapPin className="size-3" aria-hidden />
+                                ) : (
+                                  <MapPinOff className="size-3" aria-hidden />
+                                )}
+                                {checkIn.distanceMeters
+                                  ? `${Math.round(Number(checkIn.distanceMeters))}m`
+                                  : "no GPS"}
+                              </span>
+                            )}
+                            {selfies.map((location) => (
+                              <SelfieViewer
+                                key={location.id}
+                                location={location}
+                                employeeName={row.employee.fullName}
+                                date={formatDate(data?.date)}
+                              />
+                            ))}
+                            {checkIn.deviceModel && (
+                              <span
+                                className="flex items-center gap-1 text-ink-muted"
+                                title={checkIn.deviceModel}
+                              >
+                                <Smartphone className="size-3" aria-hidden />
+                              </span>
+                            )}
+                            {checkIn.isMockLocation && (
+                              <Badge variant="critical">Mocked</Badge>
+                            )}
+                          </>
+                        ) : row.attendance?.source === "MANUAL" ? (
+                          <Badge variant="outline">Manual entry</Badge>
+                        ) : (
+                          <span className="text-[11px] text-ink-muted">—</span>
+                        )}
+  
+                        {/*
+                          The trail belongs beside the punch it continues from,
+                          not on a profile page. Shown for field staff who have an
+                          attendance row for this day — including a manual one,
+                          where "was anything actually reported?" is exactly the
+                          question being asked.
+                        */}
+                        {canTrack && (
+                          <TrackDialog
+                            employeeId={row.employee.id}
+                            employeeName={row.employee.fullName}
+                            date={date}
+                            dateLabel={formatDate(data?.date)}
+                          />
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

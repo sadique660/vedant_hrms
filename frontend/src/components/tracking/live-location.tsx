@@ -72,8 +72,22 @@ function Stat({
  * live one is the failure mode that would get somebody accused of being
  * somewhere they were not.
  */
-export function LiveLocation({ employeeId }: { employeeId: string }) {
-  const [date, setDate] = React.useState<string>("");
+export function LiveLocation({
+  employeeId,
+  date: pinnedDate,
+}: {
+  employeeId: string;
+  /**
+   * Pins the panel to one day and hides its own date picker.
+   *
+   * Used where the caller has already chosen a date — the attendance roster —
+   * because a second, independent date control inside the dialog can silently
+   * disagree with the day being looked at.
+   */
+  date?: string;
+}) {
+  const [ownDate, setOwnDate] = React.useState<string>("");
+  const date = pinnedDate ?? ownDate;
 
   const query = useQuery({
     queryKey: ["tracking", employeeId, date || "today"],
@@ -168,14 +182,16 @@ export function LiveLocation({ employeeId }: { employeeId: string }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <input
-            type="date"
-            value={date}
-            max={new Date().toISOString().slice(0, 10)}
-            onChange={(e) => setDate(e.target.value)}
-            className="h-8 rounded-md border border-line bg-surface px-2 text-xs text-ink"
-            aria-label="Trail date"
-          />
+          {pinnedDate === undefined ? (
+            <input
+              type="date"
+              value={ownDate}
+              max={new Date().toISOString().slice(0, 10)}
+              onChange={(e) => setOwnDate(e.target.value)}
+              className="h-8 rounded-md border border-line bg-surface px-2 text-xs text-ink"
+              aria-label="Trail date"
+            />
+          ) : null}
           <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
             <RefreshCw className={`size-3.5 ${query.isFetching ? "animate-spin" : ""}`} />
             Refresh

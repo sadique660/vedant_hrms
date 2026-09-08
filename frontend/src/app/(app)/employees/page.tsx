@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
-  Navigation,
   RefreshCw,
   Search,
   TriangleAlert,
@@ -302,22 +301,13 @@ export default function EmployeesPage() {
                     <TableCell className="pr-5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {/*
-                          Field staff get a way straight to their trail. The
-                          work mode is only otherwise visible inside the
-                          profile, so without this HR would have to open each
-                          person to find out who is even trackable.
+                          No "Track" here any more. Tracking is a question about
+                          a shift, so it is asked from the attendance roster,
+                          where the day, the punch and the selfie are already on
+                          screen. A directory row has no date attached to it,
+                          and this link quietly meant "today" — which is the
+                          wrong answer whenever HR is looking into last Tuesday.
                         */}
-                        {employee.workMode === "FIELD" && !employee.deletedAt ? (
-                          <Link
-                            href={`/employees/${employee.id}?tab=location`}
-                            className="inline-flex items-center gap-1 rounded-full border border-brand/25 bg-brand-tint px-2 py-0.5 text-[11px] font-medium text-brand-deep transition-colors hover:bg-brand-tint-strong"
-                            title="See where they are"
-                          >
-                            <Navigation className="size-3" aria-hidden />
-                            Track
-                          </Link>
-                        ) : null}
-
                         {employee.hasLogin ? (
                           <Badge variant="brand">
                             <KeyRound className="size-3" aria-hidden />
