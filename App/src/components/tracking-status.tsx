@@ -57,14 +57,22 @@ export function TrackingStatus() {
     refetchInterval: REFRESH_MS,
   });
 
-  // The interesting transitions happen while the app is in the background, so
-  // the numbers are re-read on return rather than left as they were.
+  /*
+   * The interesting transitions happen while the app is in the background, so
+   * the numbers are re-read on return rather than left as they were.
+   *
+   * Keyed on `refetch`, which React Query keeps stable, and not on the query
+   * result - that is a fresh object on every render, so the effect tore down
+   * and rebuilt an AppState subscription each time the fifteen-second poll
+   * came back.
+   */
+  const refetchDevice = device.refetch;
   React.useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void device.refetch();
+      if (next === 'active') void refetchDevice();
     });
     return () => subscription.remove();
-  }, [device]);
+  }, [refetchDevice]);
 
   // Only field staff are tracked, and only they need any of this.
   if (!status.data?.eligible || !device.data) return null;
