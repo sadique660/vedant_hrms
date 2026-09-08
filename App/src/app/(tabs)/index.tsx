@@ -29,6 +29,7 @@ import {
 } from '@/lib/format';
 import { Card, SectionTitle, Badge, withAlpha, type BadgeTone } from '@/components/ui';
 import { Confetti } from '@/components/confetti';
+import { TrackingStatus } from '@/components/tracking-status';
 import { OccasionRow, OwnCelebration, isToday } from '@/components/celebrations';
 import type { Occasion } from '@/lib/types';
 
@@ -310,6 +311,18 @@ export default function DashboardScreen() {
             </Card>
           </>
         ) : null}
+
+        {/*
+          Location sharing, for the people it applies to.
+
+          High on the screen rather than buried, because every fix for a broken
+          tracker is on this phone - a permission, a battery setting, the clock
+          - and the employee holding it is the only person who can apply one.
+          It renders nothing at all for office and remote staff.
+        */}
+        <View style={styles.sectionSpacing}>
+          <TrackingStatus />
+        </View>
 
         {/* --- Quick access ------------------------------------------------- */}
         <SectionTitle title="Quick access" style={styles.sectionSpacing} />

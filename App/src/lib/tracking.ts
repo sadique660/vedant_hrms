@@ -86,6 +86,100 @@ export async function queuedCount(): Promise<number> {
   return (await readQueue()).length;
 }
 
+/* --- Diagnostics ---------------------------------------------------------- */
+
+/**
+ * A running record of what the background task has actually managed to do.
+ *
+ * Everything in this module fails quietly by design - a location task that
+ * throws gets killed by the OS, so each step swallows its error and waits for
+ * the next delivery. The cost is that "HR sees no trail" has half a dozen
+ * causes that look identical from every side: the OS never handed us a fix,
+ * the fixes never reached the server, the server refused them, or it took them
+ * and dropped them. Nobody holding the phone can tell which, and neither can
+ * anyone reading the database.
+ *
+ * So the outcome of each step is written down. It lives in a file rather than
+ * memory because the interesting failures happen in the headless runtime that
+ * Android spins up to deliver a location, which shares nothing with the app
+ * process the employee is looking at.
+ */
+const STATE_FILE = `${FileSystem.documentDirectory}tracking-state.json`;
+
+export interface TrackingState {
+  /** When Android last handed the task a position. */
+  lastFixAt: string | null;
+  /** How many positions have been delivered since tracking was last started. */
+  fixCount: number;
+  /** When a batch last reached the server. */
+  lastSentAt: string | null;
+  /** How many positions that batch carried. */
+  lastSentCount: number;
+  /** Why the last send failed, in words a person can act on. */
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
+const EMPTY_STATE: TrackingState = {
+  lastFixAt: null,
+  fixCount: 0,
+  lastSentAt: null,
+  lastSentCount: 0,
+  lastError: null,
+  lastErrorAt: null,
+};
+
+export async function getTrackingState(): Promise<TrackingState> {
+  try {
+    const info = await FileSystem.getInfoAsync(STATE_FILE);
+    if (!info.exists) return { ...EMPTY_STATE };
+    return { ...EMPTY_STATE, ...JSON.parse(await FileSystem.readAsStringAsync(STATE_FILE)) };
+  } catch {
+    return { ...EMPTY_STATE };
+  }
+}
+
+async function recordState(patch: Partial<TrackingState>): Promise<void> {
+  try {
+    const next = { ...(await getTrackingState()), ...patch };
+    await FileSystem.writeAsStringAsync(STATE_FILE, JSON.stringify(next));
+  } catch {
+    // Diagnostics must never be the reason tracking stops.
+  }
+}
+
+/** Cleared when tracking starts, so the counts describe the current shift. */
+async function resetState(): Promise<void> {
+  try {
+    await FileSystem.writeAsStringAsync(STATE_FILE, JSON.stringify(EMPTY_STATE));
+  } catch {
+    // ignored
+  }
+}
+
+/**
+ * Turns a failed request into something worth putting in front of a person.
+ *
+ * The status code matters more than the message here: a 401 is a signed-out
+ * app, a 403 is the server refusing this employee, and no response at all is
+ * the network. Those need three different actions from whoever is holding the
+ * phone.
+ */
+function describeError(error: unknown): string {
+  const e = error as {
+    message?: string;
+    code?: string;
+    response?: { status?: number; data?: { code?: string; message?: string } };
+  };
+
+  if (e.response) {
+    const { status, data } = e.response;
+    return `${status} ${data?.code ?? ''} ${data?.message ?? ''}`.replace(/\s+/g, ' ').trim();
+  }
+  if (e.code === 'ECONNABORTED') return 'Timed out reaching the server';
+  return e.message ? `No response: ${e.message}` : 'No response from the server';
+}
+
 /* --- Sending -------------------------------------------------------------- */
 
 /**
@@ -101,11 +195,32 @@ async function flush(pings: QueuedPing[]): Promise<{ sent: boolean; stop: boolea
   if (pings.length === 0) return { sent: true, stop: false };
 
   try {
-    await api.post('/tracking/pings', { pings }, { timeout: 30000 });
+    const { data } = await api.post('/tracking/pings', { pings }, { timeout: 30000 });
+
+    /*
+     * The server reports how many it actually stored, and that is not always
+     * how many were sent - positions stamped before the session opened, or far
+     * enough in the future to suggest a wrong clock, are counted as skipped.
+     * Recording the accepted figure rather than the sent one is the difference
+     * between "delivered" and "delivered and kept".
+     */
+    const accepted = (data as { data?: { accepted?: number } })?.data?.accepted;
+    await recordState({
+      lastSentAt: new Date().toISOString(),
+      lastSentCount: typeof accepted === 'number' ? accepted : pings.length,
+      lastError:
+        typeof accepted === 'number' && accepted === 0 && pings.length > 0
+          ? 'The server accepted the request but stored nothing. Check the date and time on this phone.'
+          : null,
+      lastErrorAt: null,
+    });
+
     return { sent: true, stop: false };
   } catch (error) {
     const response = (error as { response?: { status?: number; data?: { code?: string } } }).response;
     const code = response?.data?.code;
+
+    await recordState({ lastError: describeError(error), lastErrorAt: new Date().toISOString() });
 
     if (code && TERMINAL_CODES.includes(code)) {
       // The positions are not wanted; keeping them would only replay the same
@@ -130,9 +245,28 @@ async function batteryPercent(): Promise<number | null> {
 }
 
 TaskManager.defineTask(TRACKING_TASK, async ({ data, error }) => {
-  if (error) return;
+  /*
+   * An error here is the OS telling us why it cannot give us a position -
+   * location switched off at the system level, or the service killed. It was
+   * discarded, which made a phone that Android had stopped talking to
+   * indistinguishable from one that was simply sitting still.
+   */
+  if (error) {
+    await recordState({
+      lastError: `Android reported: ${error.message}`,
+      lastErrorAt: new Date().toISOString(),
+    });
+    return;
+  }
+
   const locations = (data as { locations?: Location.LocationObject[] })?.locations;
   if (!locations || locations.length === 0) return;
+
+  const previous = await getTrackingState();
+  await recordState({
+    lastFixAt: new Date().toISOString(),
+    fixCount: previous.fixCount + locations.length,
+  });
 
   const battery = await batteryPercent();
 
@@ -250,8 +384,21 @@ export async function startTracking(intervalSeconds: number): Promise<StartOutco
         notificationColor: '#1E40AF',
       },
     });
+    /*
+     * Cleared only for a genuinely new session, never for a restart.
+     *
+     * A restart happens on the first foreground of every launch - which is
+     * exactly when someone opens the app to find out why nothing is being
+     * reported. Wiping the record there would erase the error they came to
+     * read, every single time they looked.
+     */
+    if (!wasRunning) await resetState();
     return wasRunning ? 'restarted' : 'started';
-  } catch {
+  } catch (error) {
+    await recordState({
+      lastError: `Could not start location updates: ${(error as Error).message}`,
+      lastErrorAt: new Date().toISOString(),
+    });
     return 'failed';
   }
 }
