@@ -167,6 +167,21 @@ const env = {
   },
 
   /**
+   * Off-box image storage for selfies and profile photos.
+   *
+   * Unset means images are written to the server's own disk, which is correct
+   * for a development machine and wrong for any host that recycles containers.
+   * CLOUDINARY_URL carries all three values and the SDK reads it directly;
+   * the separate names are accepted for environments that prefer them.
+   */
+  cloudinary: {
+    url: read('CLOUDINARY_URL'),
+    cloudName: read('CLOUDINARY_CLOUD_NAME'),
+    apiKey: read('CLOUDINARY_API_KEY'),
+    apiSecret: read('CLOUDINARY_API_SECRET'),
+  },
+
+  /**
    * Reverse geocoding for the field location trail.
    *
    * Unset means the feature is simply off: trails keep their coordinates and

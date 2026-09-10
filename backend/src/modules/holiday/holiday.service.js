@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { today, dayjs, eachDateBetween } = require('../../utils/datetime');
@@ -171,7 +172,7 @@ async function getCalendar(query, { user, isAdmin }) {
           id: request.employee.id,
           employeeCode: request.employee.employeeCode,
           fullName: `${request.employee.firstName} ${request.employee.lastName}`,
-          photoUrl: request.employee.photoUrl,
+          photoUrl: storageService.mediaUrl(request.employee.photoUrl),
           department: request.employee.department ? request.employee.department.name : null,
         },
         leaveType: request.leaveType,

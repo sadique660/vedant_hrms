@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const storageService = require('../../services/storage.service');
 const { summariseStatusCounts } = require('../../config/constants');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
@@ -256,7 +257,7 @@ async function getEmployeePayroll({ limit = 10, search } = {}) {
       id: employee.id,
       employeeCode: employee.employeeCode,
       fullName: `${employee.firstName} ${employee.lastName}`,
-      photoUrl: employee.photoUrl,
+      photoUrl: storageService.mediaUrl(employee.photoUrl),
       email: employee.workEmail,
       position: employee.designation ? employee.designation.title : '—',
       department: employee.department ? employee.department.name : '—',
@@ -308,7 +309,7 @@ async function getUpcomingOccasions(days = 7, viewerUserId = null) {
     const base = {
       id: employee.id,
       fullName: `${employee.firstName} ${employee.lastName}`,
-      photoUrl: employee.photoUrl,
+      photoUrl: storageService.mediaUrl(employee.photoUrl),
       designation: employee.designation ? employee.designation.title : null,
       department: employee.department ? employee.department.name : null,
     };

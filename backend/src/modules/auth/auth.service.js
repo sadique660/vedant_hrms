@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const storageService = require('../../services/storage.service');
 const env = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
@@ -32,7 +33,7 @@ function toPublicUser(user) {
           lastName: user.employee.lastName,
           fullName: `${user.employee.firstName} ${user.employee.lastName}`.trim(),
           workEmail: user.employee.workEmail,
-          photoUrl: user.employee.photoUrl,
+          photoUrl: storageService.mediaUrl(user.employee.photoUrl),
           status: user.employee.status,
           department: user.employee.department || null,
           designation: user.employee.designation || null,

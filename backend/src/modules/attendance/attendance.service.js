@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { isWithinRadius, isValidCoordinate } = require('../../utils/geo');
@@ -225,6 +226,19 @@ async function validateLocation({
 
   await logGpsAttempt({ employeeId, punchType, payload, distance, accepted: true, req });
   return { distance, isWithinGeofence: true, skipped: false };
+}
+
+/**
+ * Renders the selfie on each punch row.
+ *
+ * Location rows are returned straight from Prisma in three places, so the
+ * stored marker would otherwise reach the client untouched and render as a
+ * broken image. Mapping here rather than at each call site means a fourth
+ * caller inherits it.
+ */
+function shapeLocations(locations) {
+  if (!Array.isArray(locations)) return locations;
+  return locations.map((l) => ({ ...l, selfieUrl: storageService.mediaUrl(l.selfieUrl) }));
 }
 
 /** Is this calendar date a holiday or week-off for the employee's office? */
@@ -600,7 +614,9 @@ async function getToday(employeeId) {
 
   return {
     date,
-    attendance,
+    attendance: attendance
+      ? { ...attendance, locations: shapeLocations(attendance.locations) }
+      : attendance,
     workedMinutes,
     canCheckIn: canCheckIn && !(leave && leave.leaveType.code !== 'WFH'),
     canCheckOut,
@@ -662,7 +678,7 @@ async function getHistory(employeeId, query) {
   const counts = Object.fromEntries(grouped.map((row) => [row.status, row._count._all]));
 
   return {
-    items,
+    items: items.map((a) => ({ ...a, locations: shapeLocations(a.locations) })),
     total,
     page,
     limit,
@@ -737,12 +753,14 @@ async function getDaily(query) {
         id: employee.id,
         employeeCode: employee.employeeCode,
         fullName: `${employee.firstName} ${employee.lastName}`,
-        photoUrl: employee.photoUrl,
+        photoUrl: storageService.mediaUrl(employee.photoUrl),
         department: employee.department,
         designation: employee.designation ? employee.designation.title : null,
         workMode: employee.workMode,
       },
-      attendance,
+      attendance: attendance
+        ? { ...attendance, locations: shapeLocations(attendance.locations) }
+        : attendance,
       workMode,
       punchLocation:
         workMode === 'FIELD' && checkInLocation

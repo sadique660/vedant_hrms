@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { getPagination, getSorting } = require('../../utils/pagination');
@@ -41,6 +42,9 @@ function fullName(employee) {
 function shapeListItem(employee) {
   return {
     ...employee,
+    // Overrides the spread above: the stored value is a marker or a disk path,
+    // never something a browser can fetch.
+    photoUrl: storageService.mediaUrl(employee.photoUrl),
     fullName: fullName(employee),
     tenureYears: yearsSince(employee.dateOfJoining),
     hasLogin: Boolean(employee.user),
@@ -65,6 +69,7 @@ function shapeProfile(employee) {
 
   return {
     ...rest,
+    photoUrl: storageService.mediaUrl(employee.photoUrl),
     fullName: fullName(employee),
     tenureYears: yearsSince(employee.dateOfJoining),
     bankDetails: bankDetails || [],

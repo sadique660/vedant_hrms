@@ -82,10 +82,22 @@ router.post(
 
     return sendCreated(res, {
       message: 'Selfie uploaded',
+      /*
+       * `selfieUrl` is the STORED form, because the client sends it straight
+       * back as part of the punch and it is persisted for the life of the
+       * attendance record.
+       *
+       * It used to be the display URL, which was harmless while that was a
+       * stable path on disk. Off-box storage signs its URLs and they expire in
+       * minutes, so persisting one would put a link in the database that works
+       * for the rest of the afternoon and 404s for ever after.
+       */
       data: {
-        selfieUrl: storageService.toPublicUrl(stored, req),
-        /** Relative form, for callers that would rather resolve it themselves. */
+        selfieUrl: stored,
+        /** Same value; kept for callers that were already using this name. */
         selfiePath: stored,
+        /** Short-lived, for anything that wants to show the photo right now. */
+        previewUrl: storageService.toPublicUrl(stored, req),
       },
     });
   })

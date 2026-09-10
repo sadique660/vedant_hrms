@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { getPagination } = require('../../utils/pagination');
@@ -245,7 +246,7 @@ async function getReadReceipts(id) {
       id: employee.id,
       employeeCode: employee.employeeCode,
       fullName: `${employee.firstName} ${employee.lastName}`,
-      photoUrl: employee.photoUrl,
+      photoUrl: storageService.mediaUrl(employee.photoUrl),
       department: employee.department ? employee.department.name : null,
     },
     // Someone with no login can never read it — surfaced rather than hidden.

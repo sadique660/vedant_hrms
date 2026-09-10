@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const env = require('../config/env');
 const logger = require('../utils/logger');
+const cloud = require('./cloudinary.service');
 
 /**
  * Local disk storage for uploaded files.
@@ -94,6 +95,21 @@ async function saveSelfie(file, { employeeCode, punchType } = {}) {
   const stem = slugify(`${employeeCode || 'punch'}-${punchType || 'in'}`, 'punch');
   const filename = `${stem}-${crypto.randomBytes(6).toString('hex')}${extension}`;
 
+  /*
+   * Off-box when it is configured, disk when it is not.
+   *
+   * Not a fallback on failure - a failed upload throws, because a punch whose
+   * photograph silently went nowhere is worse than a punch that was refused.
+   * This is a choice made once at boot, so a developer with no credentials
+   * keeps working exactly as before.
+   */
+  if (cloud.isConfigured()) {
+    return cloud.upload(file.buffer, {
+      folder: 'vedanthr/daily_selfies',
+      publicId: path.parse(filename).name,
+    });
+  }
+
   await fs.mkdir(SELFIE_DIR, { recursive: true });
   await fs.writeFile(path.join(SELFIE_DIR, filename), file.buffer);
 
@@ -113,6 +129,13 @@ async function saveAvatar(file, { employeeCode } = {}) {
   const stem = slugify(employeeCode, 'employee');
   const filename = `${stem}-${crypto.randomBytes(8).toString('hex')}${extension}`;
 
+  if (cloud.isConfigured()) {
+    return cloud.upload(file.buffer, {
+      folder: 'vedanthr/display_photos',
+      publicId: path.parse(filename).name,
+    });
+  }
+
   await fs.mkdir(AVATAR_DIR, { recursive: true });
   await fs.writeFile(path.join(AVATAR_DIR, filename), file.buffer);
 
@@ -124,6 +147,11 @@ async function saveAvatar(file, { employeeCode } = {}) {
  * failure path, where a second error would mask the first.
  */
 async function removeUpload(relativePath) {
+  if (cloud.isCloudinary(relativePath)) {
+    await cloud.destroy(relativePath);
+    return;
+  }
+
   const dir = !relativePath
     ? null
     : relativePath.startsWith(RESUME_PREFIX)
@@ -162,6 +190,14 @@ async function removeUpload(relativePath) {
  */
 function toPublicUrl(stored, req) {
   if (!stored) return null;
+
+  /*
+   * Signed on every read, never stored. A signed URL expires, so persisting one
+   * would hand out links that work today and 404 next week - and the row would
+   * look corrupted rather than merely stale.
+   */
+  if (cloud.isCloudinary(stored)) return cloud.signedUrl(stored);
+
   if (/^https?:\/\//i.test(stored)) return stored;
 
   const host = req && typeof req.get === 'function' ? req.get('host') : null;
@@ -170,7 +206,20 @@ function toPublicUrl(stored, req) {
   return `${origin}${stored}`;
 }
 
+/**
+ * Renders a stored media value for a client, or null.
+ *
+ * The short name is deliberate: this has to be applied at every point that
+ * emits a photoUrl or a selfieUrl, and something verbose invites being left
+ * out. Stored values are markers or disk paths, never URLs a browser can use,
+ * so anything skipping this reaches the client unusable.
+ */
+function mediaUrl(stored, req) {
+  return toPublicUrl(stored, req);
+}
+
 module.exports = {
+  mediaUrl,
   saveResume,
   saveSelfie,
   saveAvatar,
