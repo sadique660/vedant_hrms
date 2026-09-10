@@ -318,9 +318,15 @@ function DailyRoster() {
                   (l) => l.punchType === "CHECK_IN",
                 );
                 const selfies = (row.attendance?.locations ?? []).filter((l) => l.selfieUrl);
-                // Field mode is per-day: someone moved to the office last week
-                // still has a trail for the days they were out.
-                const canTrack = row.workMode === "FIELD" && Boolean(row.attendance);
+                /*
+                 * Office staff report a trail too, so both tracked modes get the
+                 * affordance. Work mode is per-day: someone moved off field work
+                 * last week still has a trail for the days they were out, and
+                 * the row carries the mode that applied on THIS date.
+                 */
+                const canTrack =
+                  (row.workMode === "FIELD" || row.workMode === "OFFICE") &&
+                  Boolean(row.attendance);
 
                 return (
                   <TableRow key={row.employee.id}>
@@ -338,14 +344,26 @@ function DailyRoster() {
                         <div className="min-w-0">
                           <p className="flex items-center gap-1.5 truncate text-[13px] font-medium text-ink">
                             <span className="truncate">{row.employee.fullName}</span>
-                            {row.workMode !== "OFFICE" && (
-                              <span
-                                className="shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-info ring-1 ring-info/30"
-                                title={WORK_MODE_HINT[row.workMode]}
-                              >
-                                {WORK_MODE_LABEL[row.workMode]}
-                              </span>
-                            )}
+                            {/*
+                              Every mode is labelled, office included. It used to
+                              be hidden as the unremarkable default, which left
+                              the reader unable to tell "office" from "the badge
+                              did not render" — and made the column useless for
+                              scanning who is meant to be where.
+                            */}
+                            <span
+                              className={cn(
+                                "shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide ring-1",
+                                row.workMode === "FIELD"
+                                  ? "text-info ring-info/30"
+                                  : row.workMode === "REMOTE"
+                                    ? "text-violet ring-violet/30"
+                                    : "text-ink-muted ring-line-strong",
+                              )}
+                              title={WORK_MODE_HINT[row.workMode]}
+                            >
+                              {WORK_MODE_LABEL[row.workMode]}
+                            </span>
                           </p>
                           <p className="truncate font-mono text-[11px] text-ink-muted">
                             {row.employee.employeeCode}

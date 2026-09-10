@@ -4,6 +4,14 @@ export interface LocationPing {
   id: string;
   latitude: number;
   longitude: number;
+  /**
+   * Street address for these coordinates, or null.
+   *
+   * Null is normal, not an error: no geocoding provider configured, the lookup
+   * has not run yet, or the provider had nothing for that point. Coordinates
+   * are always present and are the actual record.
+   */
+  address: string | null;
   accuracy: number | null;
   speed: number | null;
   heading: number | null;

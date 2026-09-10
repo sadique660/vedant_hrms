@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrailMap } from "@/components/tracking/trail-map";
+import { TrailLog } from "@/components/tracking/trail-log";
 import { formatTime } from "@/lib/format";
 
 /** How often the panel re-asks while someone is on shift. */
@@ -89,6 +90,16 @@ export function LiveLocation({
   const [ownDate, setOwnDate] = React.useState<string>("");
   const date = pinnedDate ?? ownDate;
 
+  /**
+   * The position picked out of the log, if any.
+   *
+   * Held by id rather than by object so it survives a refetch: the panel polls
+   * every thirty seconds while a shift is open, and a selection that reset each
+   * time would be unusable on exactly the day people care about.
+   */
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  React.useEffect(() => setSelectedId(null), [date, employeeId]);
+
   const query = useQuery({
     queryKey: ["tracking", employeeId, date || "today"],
     queryFn: () => getEmployeeTrail(employeeId, date || undefined),
@@ -127,9 +138,10 @@ export function LiveLocation({
           <MapPin className="mx-auto size-7 text-ink-muted" />
           <p className="mt-3 text-sm font-medium text-ink">Not a tracked role</p>
           <p className="mx-auto mt-1 max-w-md text-xs text-ink-muted">
-            Location sharing applies to field staff only. This employee&apos;s work mode is{" "}
-            <span className="font-medium text-ink">{data.employee.workMode.toLowerCase()}</span>, so
-            their attendance is verified by the office geofence instead.
+            Location sharing covers office and field staff. This employee&apos;s work mode is{" "}
+            <span className="font-medium text-ink">{data.employee.workMode.toLowerCase()}</span>,
+            and someone working from home would be reporting their home address all day — a
+            different thing entirely from confirming a visit or an office arrival.
           </p>
         </CardContent>
       </Card>
@@ -139,6 +151,14 @@ export function LiveLocation({
   const live = data.live;
   const isOpen = data.session?.isOpen ?? false;
   const last = live ?? (data.trail.length ? data.trail[data.trail.length - 1] : null);
+
+  /*
+   * Picking a row moves the map's marker to that position. The live one is only
+   * the default: once somebody is asking "where was he at 11:40" the current
+   * position is not the one they want highlighted.
+   */
+  const selected = selectedId ? (data.trail.find((p) => p.id === selectedId) ?? null) : null;
+  const marked = selected ?? (isOpen ? live : null);
 
   return (
     <div className="space-y-4">
@@ -212,7 +232,7 @@ export function LiveLocation({
 
       <TrailMap
         points={data.trail}
-        live={isOpen ? live : null}
+        live={marked}
         office={data.employee.office}
         height={380}
       />
@@ -255,6 +275,8 @@ export function LiveLocation({
           </p>
         </div>
       ) : null}
+
+      <TrailLog trail={data.trail} selectedId={selectedId} onSelect={setSelectedId} />
 
       <p className="text-[11px] text-ink-muted">
         {data.trail.length} position{data.trail.length === 1 ? "" : "s"} recorded. Location history

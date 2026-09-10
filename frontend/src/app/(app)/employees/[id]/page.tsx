@@ -366,7 +366,12 @@ export default function EmployeeProfilePage() {
         invites the wrong expectation.
       */}
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
-        {TABS.filter((item) => !("fieldOnly" in item) || data.workMode === "FIELD").map((item) => (
+        {TABS.filter(
+          (item) =>
+            !("fieldOnly" in item) ||
+            data.workMode === "FIELD" ||
+            data.workMode === "OFFICE",
+        ).map((item) => (
           <button
             key={item.key}
             type="button"
