@@ -2,19 +2,25 @@
 
 const { prisma } = require('../../config/prisma');
 const settingsService = require('../../services/settings.service');
+const geocodingService = require('../../services/geocoding.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { today, toDateOnly } = require('../../utils/datetime');
 
 /**
- * The work mode this module cares about.
+ * The work modes whose phones report a position trail.
  *
- * Compared as a bare string, matching attendance.service. `WORK_MODES` in
- * constants maps each mode to a descriptor object for the UI, so
- * `WORK_MODES.FIELD` is `{ value, label, description }` - useful for rendering
- * a dropdown, and silently never equal to a column value.
+ * Field staff are the obvious case - they are out, and where they are is the
+ * question. Office staff are tracked too, on the same terms: the geofence
+ * proves they arrived, the trail shows where the rest of the shift was spent.
+ *
+ * REMOTE is deliberately absent. Someone working from home would be reporting
+ * their home address every five minutes, which is a different and much harder
+ * thing to justify than confirming a visit or an office arrival.
  */
-const FIELD = 'FIELD';
+const TRACKED_WORK_MODES = ['FIELD', 'OFFICE'];
+
+const isTracked = (workMode) => TRACKED_WORK_MODES.includes(workMode);
 
 /**
  * Live location for field staff.
@@ -22,8 +28,11 @@ const FIELD = 'FIELD';
  * Two rules shape everything here, and both are enforced on the server rather
  * than trusted to the app:
  *
- *   1. Only FIELD employees are tracked. Office and remote staff are out of
- *      scope entirely - their attendance question is answered by the geofence.
+ *   1. Only FIELD and OFFICE employees are tracked; REMOTE is out of scope.
+ *      Modes are compared as bare strings, matching attendance.service -
+ *      `WORK_MODES` in constants maps each mode to a descriptor object for the
+ *      UI, so `WORK_MODES.FIELD` is `{ value, label, description }` and is
+ *      silently never equal to a column value.
  *   2. Tracking runs between a check-in and a check-out, and nowhere else. A
  *      ping that arrives outside an open session is refused, not stored. This
  *      is what makes "we only track you during work" a property of the system
@@ -92,6 +101,7 @@ function shapePing(ping) {
     id: ping.id,
     latitude: num(ping.latitude),
     longitude: num(ping.longitude),
+    address: ping.address ?? null,
     accuracy: num(ping.accuracy),
     speed: num(ping.speed),
     heading: num(ping.heading),
@@ -128,8 +138,8 @@ async function recordPings(employeeId, pings, req) {
   });
   if (!employee) throw ApiError.notFound('Employee not found');
 
-  if (employee.workMode !== FIELD) {
-    throw ApiError.forbidden('Location tracking applies to field staff only.', {
+  if (!isTracked(employee.workMode)) {
+    throw ApiError.forbidden('Location tracking does not apply to this work mode.', {
       code: 'NOT_FIELD_EMPLOYEE',
     });
   }
@@ -193,6 +203,22 @@ async function recordPings(employeeId, pings, req) {
   const result = await prisma.locationPing.createMany({ data: usable });
 
   /*
+   * Addresses are filled in behind the response, never in front of it.
+   *
+   * The handset is on mobile data and may have queued this batch for an hour;
+   * making it wait on a geocoding provider as well would be a poor trade for
+   * something the trail does not depend on. Re-read rather than reusing
+   * `usable`, because createMany does not hand back ids.
+   */
+  const stored = await prisma.locationPing.findMany({
+    where: { attendanceId: session.id, address: null },
+    select: { id: true, latitude: true, longitude: true, address: true },
+    orderBy: { recordedAt: 'desc' },
+    take: 50,
+  });
+  geocodingService.fillAddressesInBackground(stored);
+
+  /*
    * One line per accepted batch, at info so it survives production's log level.
    * Morgan's access log runs at debug and is therefore invisible in a deployed
    * environment, which left no way to answer the first question worth asking
@@ -231,7 +257,7 @@ async function getSelfStatus(employeeId) {
   if (!employee) throw ApiError.notFound('Employee not found');
 
   const session = await openSessionFor(employeeId);
-  const eligible = Boolean(config['tracking.enabled']) && employee.workMode === FIELD;
+  const eligible = Boolean(config['tracking.enabled']) && isTracked(employee.workMode);
 
   return {
     /** Is this employee tracked at all? */
@@ -261,7 +287,7 @@ async function getLiveBoard() {
   const sessions = await prisma.attendance.findMany({
     where: {
       date: startOfDay(),
-      workMode: FIELD,
+      workMode: { in: TRACKED_WORK_MODES },
       checkInAt: { not: null },
       checkOutAt: null,
     },
@@ -350,12 +376,34 @@ async function getEmployeeTrail(employeeId, { date } = {}) {
     select: { id: true, checkInAt: true, checkOutAt: true, status: true, workMode: true },
   });
 
-  const pings = attendance
+  let pings = attendance
     ? await prisma.locationPing.findMany({
         where: { attendanceId: attendance.id },
         orderBy: { recordedAt: 'asc' },
       })
     : [];
+
+  /*
+   * A second chance at the addresses, for the positions somebody is actually
+   * looking at.
+   *
+   * The fill at ingest can miss - the provider was down, the daily quota was
+   * spent, or the rows predate geocoding being configured at all. Opening a
+   * trail is a cheap moment to catch up, and it is bounded: only the gaps, only
+   * this day, and capped inside the geocoding service.
+   */
+  if (pings.some((p) => !p.address) && geocodingService.isConfigured()) {
+    const filled = await geocodingService
+      .fillAddresses(pings.map((p) => ({ id: p.id, latitude: p.latitude, longitude: p.longitude, address: p.address })))
+      .catch(() => 0);
+
+    if (filled > 0) {
+      pings = await prisma.locationPing.findMany({
+        where: { attendanceId: attendance.id },
+        orderBy: { recordedAt: 'asc' },
+      });
+    }
+  }
 
   const last = pings.length ? pings[pings.length - 1] : null;
   const sessionOpen = Boolean(attendance && attendance.checkInAt && !attendance.checkOutAt);
@@ -379,7 +427,7 @@ async function getEmployeeTrail(employeeId, { date } = {}) {
         : null,
     },
     date: day,
-    isTrackable: employee.workMode === FIELD && Boolean(config['tracking.enabled']),
+    isTrackable: isTracked(employee.workMode) && Boolean(config['tracking.enabled']),
     session: attendance
       ? {
           checkInAt: attendance.checkInAt,

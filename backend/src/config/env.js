@@ -131,14 +131,58 @@ const env = {
     authMax: readInt('RATE_LIMIT_AUTH_MAX', 10),
   },
 
+  /**
+   * Outbound email.
+   *
+   * Two sets of names are accepted. SMTP_* is what the deployment actually
+   * uses and wins; MAIL_* is the original naming, kept so an existing
+   * environment keeps working. Reading both here is a few lines; discovering
+   * the mismatch is a welcome email that silently never arrives, with a
+   * correctly-configured server and no error anywhere.
+   */
   mail: {
-    enabled: readBool('MAIL_ENABLED', false),
-    host: read('MAIL_HOST'),
-    port: readInt('MAIL_PORT', 587),
-    secure: readBool('MAIL_SECURE', false),
-    user: read('MAIL_USER'),
-    password: read('MAIL_PASSWORD'),
-    from: read('MAIL_FROM', { fallback: 'VedantHR <no-reply@vedanthr.local>' }),
+    enabled: readBool('EMAIL_NOTIFICATIONS_ENABLED', null) ?? readBool('MAIL_ENABLED', false),
+    host: read('SMTP_HOST') || read('MAIL_HOST'),
+    port: readInt('SMTP_PORT', null) ?? readInt('MAIL_PORT', 587),
+    /*
+     * Port 465 is implicit TLS; 587 is STARTTLS, which nodemailer negotiates
+     * with `secure: false`. Deriving it from the port removes a setting that is
+     * easy to get wrong and produces a connection that simply hangs.
+     */
+    secure: readBool('SMTP_SECURE', null) ?? readBool('MAIL_SECURE', null) ??
+      (readInt('SMTP_PORT', null) ?? readInt('MAIL_PORT', 587)) === 465,
+    /*
+     * Falls back to the sender address, because authenticating as the account
+     * you send from is the ordinary case and omitting SMTP_USER is an easy
+     * mistake with an ugly failure: nodemailer is handed no credentials at all,
+     * the relay refuses, and the mail service reports "not sent" without ever
+     * saying why.
+     */
+    user: read('SMTP_USER') || read('MAIL_USER') || read('SMTP_FROM_EMAIL'),
+    password: read('SMTP_PASS') || read('MAIL_PASSWORD'),
+    // SMTP_* wins here too, so the precedence is the same for every field.
+    from: read('SMTP_FROM_EMAIL')
+      ? `${read('SMTP_FROM_NAME', { fallback: 'VedantHR' })} <${read('SMTP_FROM_EMAIL')}>`
+      : read('MAIL_FROM', { fallback: 'VedantHR <no-reply@vedanthr.local>' }),
+  },
+
+  /**
+   * Reverse geocoding for the field location trail.
+   *
+   * Unset means the feature is simply off: trails keep their coordinates and
+   * show no addresses, exactly as before. The URL is a template so any
+   * Nominatim-compatible provider works without a code change.
+   *
+   *   LocationIQ  https://us1.locationiq.com/v1/reverse?key={key}&lat={lat}&lon={lon}&format=json
+   *   Nominatim   https://nominatim.openstreetmap.org/reverse?lat={lat}&lon={lon}&format=json
+   *
+   * Read the provider's usage policy before pointing this at them - OSM's
+   * public Nominatim forbids bulk use and will block an app that ignores it.
+   */
+  geocoding: {
+    url: read('GEOCODING_URL', { fallback: '' }),
+    key: read('GEOCODING_KEY', { fallback: '' }),
+    timeoutMs: Number(read('GEOCODING_TIMEOUT_MS', { fallback: '8000' })),
   },
 
   cron: {

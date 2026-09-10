@@ -867,6 +867,13 @@ model LocationPing {
   /// rejected: a faked trail is itself worth seeing.
   isMockLocation Boolean @default(false)
 
+  /// Street address for these coordinates, filled in after the fact.
+  ///
+  /// Nullable and stays that way when no geocoding provider is configured, or
+  /// when the lookup failed. Coordinates are the record; this is a convenience
+  /// on top of them, and a trail must never depend on a third party being up.
+  address String? @db.Text
+
   /// When the handset fixed this position.
   recordedAt DateTime
   /// When the server received it. Later than recordedAt for queued pings.
@@ -875,6 +882,29 @@ model LocationPing {
   @@index([employeeId, recordedAt])
   @@index([attendanceId, recordedAt])
   @@map("location_pings")
+}
+
+/// Addresses already looked up, keyed by rounded coordinates.
+///
+/// Field staff stand still for most of a shift, so a naive implementation would
+/// ask a geocoding provider the same question a hundred times a day per person.
+/// Rounding to four decimal places - about 11 metres, well inside GPS accuracy -
+/// collapses a stationary hour into a single lookup, which is the difference
+/// between fitting in a free tier and not.
+model GeocodeCache {
+  /// "lat,lon" rounded to 4dp. The rounding IS the cache key.
+  id String @id @db.VarChar(32)
+
+  latitude  Decimal @db.Decimal(10, 7)
+  longitude Decimal @db.Decimal(10, 7)
+
+  /// Null when the provider answered but had nothing for this point - cached
+  /// too, so an empty stretch of road is not re-asked on every trail.
+  address String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@map("geocode_cache")
 }
 
 /// Every distinct device that has authenticated. Used to spot shared devices

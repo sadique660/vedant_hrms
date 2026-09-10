@@ -27,7 +27,8 @@ const REJECTION = {
   GPS_UNAVAILABLE: 'Location is unavailable. Turn on GPS and allow location access.',
   GPS_INVALID: 'The location reported by your device is not valid.',
   MOCK_LOCATION: 'A mock location provider was detected. Disable it and try again.',
-  OUTSIDE_GEOFENCE: 'You are outside the office area.',
+  OUTSIDE_GEOFENCE:
+    'Sorry, you are not in the office zone. Go to the office and make attendance.',
   NO_OFFICE_ASSIGNED: 'You have no office location assigned. Contact HR.',
   GPS_ACCURACY_LOW:
     'Your location is not accurate enough to record a field visit. Step outside or wait a moment, then try again.',
@@ -284,11 +285,18 @@ async function checkIn(employeeId, payload, req) {
     workMode === 'REMOTE' || payload.isWorkFromHome || (leave && leave.leaveType.code === 'WFH');
 
   /**
-   * A selfie matters most for the punches nobody can see. Field staff are
-   * unsupervised by definition, so the setting applies to them even when it is
-   * waived for people working from home.
+   * A selfie is required for anyone punching from a place, which is office and
+   * field staff alike.
+   *
+   * It used to hang on a setting that shipped off, so the evidence half of
+   * "location and selfie" was absent unless somebody remembered to switch it
+   * on. Location was always mandatory; this makes the pair consistent.
+   *
+   * Working from home is the exception and stays one: there is nothing to
+   * verify against, and asking someone to photograph themselves at home every
+   * morning is a different proposition entirely.
    */
-  if (config['attendance.require_selfie'] && !payload.selfieUrl && !isWorkFromHome) {
+  if (!payload.selfieUrl && !isWorkFromHome) {
     throw reject('SELFIE_REQUIRED');
   }
 
