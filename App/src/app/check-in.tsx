@@ -64,6 +64,18 @@ export default function CheckInScreen() {
   const [result, setResult] = React.useState<string | null>(null);
 
   const today = useQuery({ queryKey: ['attendance', 'today'], queryFn: getToday });
+
+  /*
+   * Shares its cache with the consent card above, so this costs no extra
+   * request. Only the work mode is wanted here: everybody punching from a place
+   * owes a selfie, and REMOTE is the one mode that is not punching from a place.
+   */
+  const tracking = useQuery({
+    queryKey: ['tracking', 'status'],
+    queryFn: getTrackingStatus,
+    retry: false,
+    staleTime: 60_000,
+  });
   // The server already decides which punch is legal next; trust it rather than
   // re-deriving the rule on the device.
   const isCheckout = Boolean(today.data?.canCheckOut);
@@ -334,7 +346,19 @@ export default function CheckInScreen() {
 
   /* --- Main sheet ----------------------------------------------------------- */
 
-  const blocked = Boolean(locationError) || !position;
+  /*
+   * Both halves of the evidence, or no punch.
+   *
+   * A position was always required; the selfie was not, so an attendance record
+   * could be created with nothing but coordinates. Since the server now refuses
+   * that, letting the button stay tappable would only turn a missing photo into
+   * a failed request after the fact.
+   *
+   * Working from home is the exception the server also makes - there is nothing
+   * to verify a face against at someone's kitchen table.
+   */
+  const needsSelfie = tracking.data?.workMode !== 'REMOTE';
+  const blocked = Boolean(locationError) || !position || (needsSelfie && !selfie);
 
   return (
     <View style={styles.flex}>
@@ -461,6 +485,21 @@ export default function CheckInScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        {/*
+          Say which of the two is missing. A greyed-out button with no reason is
+          the version of this that generates a call to HR.
+        */}
+        {blocked && phase !== 'submitting' ? (
+          <View style={styles.gateRow}>
+            <Ionicons name="information-circle-outline" size={14} color={colors.inkMuted} />
+            <Text style={styles.gateText}>
+              {!position || locationError
+                ? 'Waiting for your location — turn on GPS to continue.'
+                : 'Take a selfie to continue.'}
+            </Text>
+          </View>
+        ) : null}
+
         <Button
           label={isCheckout ? 'Confirm check out' : 'Confirm check in'}
           onPress={submit}
@@ -474,6 +513,15 @@ export default function CheckInScreen() {
 }
 
 const styles = StyleSheet.create({
+  gateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  gateText: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.inkMuted },
+
   flex: { flex: 1, backgroundColor: colors.plane },
   centered: { alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
 

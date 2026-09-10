@@ -122,6 +122,8 @@ const TRACKING_OPTIONS_VERSION = 2;
 export interface TrackingState {
   /** The options version the running task was registered with. */
   optionsVersion: number | null;
+  /** The cadence tracking was started with, enforced by the task itself. */
+  intervalSeconds: number | null;
   /** When Android last handed the task a position. */
   lastFixAt: string | null;
   /** How many positions have been delivered since tracking was last started. */
@@ -137,6 +139,7 @@ export interface TrackingState {
 
 const EMPTY_STATE: TrackingState = {
   optionsVersion: null,
+  intervalSeconds: null,
   lastFixAt: null,
   fixCount: 0,
   lastSentAt: null,
@@ -323,6 +326,34 @@ async function reportPositionNow(): Promise<void> {
   }
 }
 
+/**
+ * True while a task run is in flight.
+ *
+ * Android can deliver positions far faster than the interval asked for:
+ * location requests are shared across the device, so a fix another app
+ * triggered is handed to every listener, and distanceInterval is 0 so none are
+ * filtered out. Without this, runs overlap and race on the same queue file -
+ * two of them reading the same pending batch, sending it twice, and writing
+ * back over each other.
+ */
+let taskInFlight = false;
+
+/**
+ * Whether enough time has passed since the last accepted position.
+ *
+ * The OS interval is a request, not a promise, and the excess is not free: each
+ * delivery is a file read, a file write and an upload. Enforcing the cadence
+ * here as well means a chatty device costs the same as a quiet one, and the
+ * server sees the trail it was configured for rather than whatever Android felt
+ * like producing.
+ */
+function isTooSoon(state: TrackingState): boolean {
+  if (!state.lastFixAt || !state.intervalSeconds) return false;
+  const elapsed = Date.now() - new Date(state.lastFixAt).getTime();
+  // 80%: a fix arriving slightly early is the one that was asked for.
+  return elapsed < state.intervalSeconds * 1000 * 0.8;
+}
+
 TaskManager.defineTask(TRACKING_TASK, async ({ data, error }) => {
   /*
    * An error here is the OS telling us why it cannot give us a position -
@@ -341,7 +372,12 @@ TaskManager.defineTask(TRACKING_TASK, async ({ data, error }) => {
   const locations = (data as { locations?: Location.LocationObject[] })?.locations;
   if (!locations || locations.length === 0) return;
 
+  if (taskInFlight) return;
+  taskInFlight = true;
+
+  try {
   const previous = await getTrackingState();
+  if (isTooSoon(previous)) return;
   await recordState({
     lastFixAt: new Date().toISOString(),
     fixCount: previous.fixCount + locations.length,
@@ -371,6 +407,15 @@ TaskManager.defineTask(TRACKING_TASK, async ({ data, error }) => {
     await stopTracking();
   } else {
     await writeQueue(pending);
+  }
+  } catch {
+    /*
+     * A background task must never be able to take the app down with it. Every
+     * step below already handles its own failures; this is the backstop for the
+     * one nobody thought of.
+     */
+  } finally {
+    taskInFlight = false;
   }
 });
 
@@ -472,7 +517,7 @@ export async function startTracking(intervalSeconds: number): Promise<StartOutco
      * read, every single time they looked.
      */
     if (!wasRunning) await resetState();
-    await recordState({ optionsVersion: TRACKING_OPTIONS_VERSION });
+    await recordState({ optionsVersion: TRACKING_OPTIONS_VERSION, intervalSeconds });
 
     /*
      * Only for a genuinely new session, and never on a restart.

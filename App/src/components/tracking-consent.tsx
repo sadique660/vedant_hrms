@@ -79,7 +79,7 @@ export function TrackingConsent({ onResolved }: { onResolved?: () => void }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Share location during your shift</Text>
-          <Text style={styles.sub}>Your role is field work, so HR can see where you are.</Text>
+          <Text style={styles.sub}>Your role shares its location with HR during work hours.</Text>
         </View>
       </View>
 
