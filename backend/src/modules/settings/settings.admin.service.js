@@ -14,15 +14,21 @@ const CATEGORY_META = {
     order: 2,
     description: 'How check-in is verified and when an arrival counts as late.',
   },
+  leave: {
+    label: 'Leave',
+    order: 3,
+    description:
+      'Which leave types employees may apply for, and how many days a month the company pays for.',
+  },
   payroll: {
     label: 'Payroll',
-    order: 3,
+    order: 4,
     description: 'Deduction rules and statutory amounts applied when payroll runs.',
   },
-  employee: { label: 'Employees', order: 4, description: 'Defaults applied to new employees.' },
+  employee: { label: 'Employees', order: 5, description: 'Defaults applied to new employees.' },
   notification: {
     label: 'Notifications',
-    order: 5,
+    order: 6,
     description: 'Which events also send an email.',
   },
 };

@@ -3,6 +3,7 @@
 const { prisma } = require('../../config/prisma');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
+const settingsService = require('../../services/settings.service');
 const { getPagination } = require('../../utils/pagination');
 const {
   today,
@@ -324,6 +325,66 @@ async function apply(employeeId, payload, req) {
 /* --- Review --------------------------------------------------------------- */
 
 /**
+ * Which of these leave days the company actually pays for.
+ *
+ * The allowance is per calendar month, not per request and not per leave type:
+ * an employee gets a set number of paid days a month, and anything past that is
+ * deducted however it was labelled. Days already charged earlier in the same
+ * month count against it, so a second request starts from what is left rather
+ * than from the full allowance.
+ *
+ * Returns the set of dates to pay for; everything else in `chargedDates` is
+ * unpaid.
+ */
+async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
+  // An unpaid type is unpaid whatever the allowance has left.
+  if (!leaveType.isPaid) return new Set();
+
+  const config = await settingsService.getMany({ 'leave.paid_days_per_month': 1 });
+  const allowance = Number(config['leave.paid_days_per_month']);
+
+  // Zero is a valid policy — no paid leave at all. A negative or missing value
+  // must not read as unlimited.
+  if (!Number.isFinite(allowance) || allowance <= 0) return new Set();
+
+  const paid = new Set();
+  /** Counted per month, so a request spanning two draws on each separately. */
+  const spentByMonth = new Map();
+
+  for (const date of [...chargedDates].sort((a, b) => a - b)) {
+    const key = `${date.getUTCFullYear()}-${date.getUTCMonth()}`;
+
+    if (!spentByMonth.has(key)) {
+      const monthStart = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+      const monthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+
+      /*
+       * Read from attendance, not from leave requests. payableDayValue lives
+       * there and payroll sums it from there, so counting anything else could
+       * let the allowance and the payslip disagree.
+       */
+      const already = await tx.attendance.aggregate({
+        where: {
+          employeeId,
+          date: { gte: monthStart, lt: monthEnd },
+          status: { in: ['ON_LEAVE', 'HALF_DAY'] },
+        },
+        _sum: { payableDayValue: true },
+      });
+      spentByMonth.set(key, Number(already._sum.payableDayValue ?? 0));
+    }
+
+    const spent = spentByMonth.get(key);
+    if (spent < allowance) {
+      paid.add(date.getTime());
+      spentByMonth.set(key, spent + 1);
+    }
+  }
+
+  return paid;
+}
+
+/**
  * Approve or reject. Both release the pending hold; approval also converts it
  * into `used` and writes ON_LEAVE attendance rows for the covered dates.
  */
@@ -423,9 +484,22 @@ async function review(id, { approve, reviewNote }, req) {
       // Half-day leave means half the day is still worked.
       const isHalfDay = request.dayPart !== 'FULL_DAY';
       const status = isHalfDay ? 'HALF_DAY' : 'ON_LEAVE';
-      const payableDayValue = request.leaveType.isPaid ? 1 : isHalfDay ? 0.5 : 0;
+
+      /*
+       * This used to be `leaveType.isPaid ? 1 : 0`, so a paid type was paid
+       * without limit and the monthly allowance existed only in the handbook.
+       * It is applied per day now: the first N days of a month are paid and
+       * the rest are deducted, whatever type they were booked under.
+       */
+      const paidDates = await resolvePaidDates(tx, {
+        employeeId: request.employeeId,
+        chargedDates,
+        leaveType: request.leaveType,
+      });
 
       for (const date of chargedDates) {
+        const isPaidDay = paidDates.has(date.getTime());
+        const payableDayValue = isPaidDay ? (isHalfDay ? 0.5 : 1) : 0;
         const existing = await tx.attendance.findUnique({
           where: { employeeId_date: { employeeId: request.employeeId, date } },
         });
@@ -442,12 +516,12 @@ async function review(id, { approve, reviewNote }, req) {
             source: 'MANUAL',
             payableDayValue,
             officeLocationId: request.employee.officeLocationId,
-            remarks: `${request.leaveType.name} (approved)`,
+            remarks: `${request.leaveType.name} (approved)${isPaidDay ? '' : ' - unpaid, monthly allowance used'}`,
           },
           update: {
             status,
             payableDayValue,
-            remarks: `${request.leaveType.name} (approved)`,
+            remarks: `${request.leaveType.name} (approved)${isPaidDay ? '' : ' - unpaid, monthly allowance used'}`,
           },
         });
       }

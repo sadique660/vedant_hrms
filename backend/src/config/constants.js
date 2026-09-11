@@ -157,6 +157,7 @@ const SETTING_KEYS = {
   TRACKING_PING_INTERVAL: 'tracking.ping_interval_seconds',
   TRACKING_RETENTION_DAYS: 'tracking.retention_days',
   TRACKING_STALE_AFTER_MINUTES: 'tracking.stale_after_minutes',
+  LEAVE_PAID_DAYS_PER_MONTH: 'leave.paid_days_per_month',
   PAYROLL_LATE_DEDUCTION_ENABLED: 'payroll.late_deduction_enabled',
   PAYROLL_LATE_COUNT_PER_DAY_CUT: 'payroll.late_count_per_day_cut',
   PAYROLL_OVERTIME_ENABLED: 'payroll.overtime_enabled',

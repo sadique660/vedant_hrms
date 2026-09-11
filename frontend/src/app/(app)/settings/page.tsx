@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LeaveTypesPanel } from "@/components/settings/leave-types-panel";
 import {
   getOffices,
   getSettings,
@@ -223,6 +224,17 @@ export default function SettingsPage() {
         ))}
 
       {/* Key/value groups */}
+      {/*
+        Which leave types exist is a row-level question, so it cannot come from
+        the key/value settings below — but it belongs on this tab, next to the
+        allowance that decides which of those days actually get paid.
+      */}
+      {activeTab === "leave" && (
+        <div className="mb-4">
+          <LeaveTypesPanel />
+        </div>
+      )}
+
       {activeGroup && (
         <>
           <Card>
