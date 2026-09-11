@@ -101,7 +101,23 @@ export default function ApplyLeaveScreen() {
     }
   };
 
+  const noTypes = (types.data ?? []).length === 0;
   const canSubmit = Boolean(leaveTypeId) && reason.trim().length >= 5 && !submit.isPending;
+
+  /*
+   * Why the button is dead, in the button's own words.
+   *
+   * This used to say "Reason must be at least 5 characters" no matter what was
+   * wrong, so an employee with a perfectly good reason and no selectable leave
+   * type was told to fix the one field that was already correct.
+   */
+  const blocker = noTypes
+    ? 'No leave types are available to apply for. Ask HR to enable one.'
+    : !leaveTypeId
+      ? 'Choose a leave type.'
+      : reason.trim().length < 5
+        ? 'Reason must be at least 5 characters.'
+        : null;
   const selectedType = types.data?.find((t) => t.id === leaveTypeId);
 
   return (
@@ -129,6 +145,16 @@ export default function ApplyLeaveScreen() {
               );
             })}
           </View>
+
+          {noTypes ? (
+            <View style={styles.warnBox}>
+              <Ionicons name="alert-circle-outline" size={16} color={colors.warningInk} />
+              <Text style={styles.warnText}>
+                Leave is closed at the moment — no leave types are enabled. Contact HR if you
+                need to apply.
+              </Text>
+            </View>
+          ) : null}
 
           {selectedType && !selectedType.isPaid ? (
             <View style={styles.warnBox}>
@@ -244,7 +270,7 @@ export default function ApplyLeaveScreen() {
             full
             style={{ marginTop: spacing.xl }}
           />
-          <Text style={styles.hint}>Reason must be at least 5 characters.</Text>
+          {blocker ? <Text style={styles.hint}>{blocker}</Text> : null}
 
           <View style={{ height: 32 }} />
         </ScrollView>
