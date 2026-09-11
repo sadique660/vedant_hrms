@@ -178,22 +178,109 @@ function button(href, label) {
   </p>`;
 }
 
+/**
+ * The company name recipients actually see.
+ *
+ * Takes the configured sender name first, so the brand in the message matches
+ * the brand in the From line — a welcome from "Vedant Asset Limited" signed
+ * "VedantHR" looks like a phishing attempt, which is the last impression a
+ * first email should give.
+ */
+const COMPANY = env.mail.fromName && env.mail.fromName !== 'VedantHR'
+  ? env.mail.fromName
+  : env.appName;
+
+/** Vedant Asset livery: navy with the amber of the mark. */
+const NAVY = '#1B2A5B';
+const AMBER = '#F5A623';
+
+/**
+ * Credentials for a new joiner.
+ *
+ * Carries its own layout rather than the generic one, because this is the first
+ * thing an employee ever receives from the company and the only place their
+ * password appears. It points at the mobile app, not the admin portal: the
+ * portal is for HR, and sending staff to a sign-in they have no rights to was
+ * a reliable way to generate "my login does not work" tickets.
+ */
 async function sendWelcome({ to, fullName, employeeCode, temporaryPassword }) {
-  const loginUrl = `${env.clientUrl}/login`;
+  const row = (label, value, mono) =>
+    `<tr>
+       <td style="padding:10px 0;color:#6b7280;font-size:13px;white-space:nowrap;">${label}</td>
+       <td style="padding:10px 0 10px 16px;color:#111827;font-size:14px;font-weight:600;${
+         mono ? "font-family:'Courier New',monospace;letter-spacing:.5px;" : ''
+       }">${value}</td>
+     </tr>`;
+
   return send({
     to,
-    subject: `Welcome to ${BRAND}`,
-    html: layout(
-      `Welcome aboard, ${fullName}!`,
-      `<p>Your ${BRAND} account is ready. Here are your sign-in details:</p>
-       <table style="width:100%;border-collapse:collapse;margin:16px 0;">
-         <tr><td style="padding:8px 0;color:#6b7280;">Employee ID</td><td style="padding:8px 0;font-weight:600;">${employeeCode}</td></tr>
-         <tr><td style="padding:8px 0;color:#6b7280;">Email</td><td style="padding:8px 0;font-weight:600;">${to}</td></tr>
-         <tr><td style="padding:8px 0;color:#6b7280;">Temporary password</td><td style="padding:8px 0;font-family:monospace;font-weight:600;">${temporaryPassword}</td></tr>
-       </table>
-       <p><strong>You will be asked to set your own password the first time you sign in.</strong></p>
-       ${button(loginUrl, 'Sign in to ' + BRAND)}`
-    ),
+    subject: `Welcome to ${COMPANY} — your login details`,
+    html: `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#f4f6f8;padding:32px 16px;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e6e9ed;">
+
+        <div style="background:${NAVY};padding:22px 28px;">
+          <h1 style="margin:0;color:#ffffff;font-size:19px;font-weight:600;letter-spacing:.2px;">
+            ${COMPANY}
+          </h1>
+          <p style="margin:4px 0 0;color:${AMBER};font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;">
+            Process Delivers
+          </p>
+        </div>
+
+        <div style="padding:28px;color:#1f2937;font-size:14px;line-height:1.65;">
+          <h2 style="margin:0 0 14px;font-size:19px;color:#111827;">Welcome aboard, ${fullName}</h2>
+
+          <p style="margin:0 0 18px;">
+            Your employee account has been created. Use the details below to sign in
+            to the ${COMPANY} staff app, where you can mark attendance, apply for
+            leave and view your payslips.
+          </p>
+
+          <div style="border:1px solid #e6e9ed;border-radius:10px;padding:4px 18px;background:#fbfcfd;">
+            <table style="width:100%;border-collapse:collapse;">
+              ${row('Employee ID', employeeCode)}
+              ${row('User ID', to)}
+              ${row('Temporary password', temporaryPassword, true)}
+            </table>
+          </div>
+
+          <p style="margin:20px 0 0;padding:12px 16px;background:#fff8ec;border-left:3px solid ${AMBER};border-radius:4px;font-size:13px;">
+            <strong>Change this password when you first sign in.</strong>
+            The app will ask you to choose your own — the temporary one above stops
+            working the moment you do.
+          </p>
+
+          <p style="margin:20px 0 0;color:#6b7280;font-size:13px;">
+            Keep these details to yourself. Nobody from ${COMPANY} will ever ask you
+            for your password.
+          </p>
+        </div>
+
+        <div style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e6e9ed;color:#6b7280;font-size:12px;">
+          This is an automated message from ${COMPANY}. Please do not reply to it.
+        </div>
+      </div>
+    </div>`,
+    text:
+      `Welcome aboard, ${fullName}
+
+` +
+      `Your ${COMPANY} employee account is ready.
+
+` +
+      `Employee ID: ${employeeCode}
+` +
+      `User ID: ${to}
+` +
+      `Temporary password: ${temporaryPassword}
+
+` +
+      `Sign in to the ${COMPANY} staff app and change this password when prompted. ` +
+      `The temporary password stops working once you do.
+
+` +
+      `Keep these details private. Nobody from ${COMPANY} will ever ask for your password.`,
   });
 }
 
