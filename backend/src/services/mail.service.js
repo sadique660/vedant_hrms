@@ -306,8 +306,58 @@ async function sendOffer({ to, fullName, jobTitle, dateOfJoining }) {
   });
 }
 
+/**
+ * What this server is actually configured to send mail with, and whether the
+ * connection works from where it runs.
+ *
+ * Mail settings live in the host's environment, so "it works on my machine"
+ * and "it works in our other app" prove nothing about the deployed server —
+ * the env vars there may differ, and the network almost certainly does. This
+ * reports both without exposing the password, so the difference can be seen
+ * rather than guessed at.
+ */
+async function diagnose() {
+  const summary = {
+    enabled: env.mail.enabled,
+    host: env.mail.host || '(not set)',
+    port: env.mail.port,
+    secure: env.mail.secure,
+    user: env.mail.user ? maskAddress(env.mail.user) : '(not set)',
+    hasPassword: Boolean(env.mail.password),
+    from: env.mail.from || '(not set)',
+  };
+
+  if (!env.mail.enabled) {
+    return { ...summary, reachable: false, result: 'MAIL_DISABLED' };
+  }
+
+  const client = getTransporter();
+  const started = Date.now();
+
+  try {
+    await client.verify();
+    return { ...summary, reachable: true, result: 'AUTH_OK', ms: Date.now() - started };
+  } catch (error) {
+    return {
+      ...summary,
+      reachable: false,
+      result: error.code || 'FAILED',
+      message: String(error.message).slice(0, 160),
+      ms: Date.now() - started,
+    };
+  }
+}
+
+/** first two characters, then the domain — enough to identify, not to reuse. */
+function maskAddress(address) {
+  const [name, domain] = String(address).split('@');
+  if (!domain) return `${name.slice(0, 2)}***`;
+  return `${name.slice(0, 2)}***@${domain}`;
+}
+
 module.exports = {
   send,
+  diagnose,
   sendWelcome,
   sendApplicationReceived,
   sendInterviewInvitation,

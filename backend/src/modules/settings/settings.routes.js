@@ -8,6 +8,7 @@ const { adminOnly } = require('../../middleware/rbac');
 const asyncHandler = require('../../utils/asyncHandler');
 const { sendSuccess } = require('../../utils/response');
 const settingsService = require('../../services/settings.service');
+const mailService = require('../../services/mail.service');
 
 const router = express.Router();
 
@@ -35,6 +36,25 @@ router.get(
 
 // Everything below is admin-only.
 router.use(adminOnly);
+
+/*
+ * What this server can actually send mail with.
+ *
+ * Mail settings come from the host's environment, so working credentials on a
+ * laptop or in another application prove nothing about the deployed server —
+ * different variables, different network. This reports what the running
+ * process holds and whether the SMTP host answers it, without revealing the
+ * password.
+ */
+router.get(
+  '/mail/diagnostics',
+  asyncHandler(async (_req, res) => {
+    return sendSuccess(res, {
+      message: 'Mail diagnostics',
+      data: await mailService.diagnose(),
+    });
+  })
+);
 
 router.get(
   '/',
