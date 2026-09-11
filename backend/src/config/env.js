@@ -164,6 +164,21 @@ const env = {
     from: read('SMTP_FROM_EMAIL')
       ? `${read('SMTP_FROM_NAME', { fallback: 'VedantHR' })} <${read('SMTP_FROM_EMAIL')}>`
       : read('MAIL_FROM', { fallback: 'VedantHR <no-reply@vedanthr.local>' }),
+
+    /*
+     * Brevo's HTTP API, used in preference to SMTP whenever a key is present.
+     *
+     * Some hosts - Render's free instances among them - refuse outbound
+     * connections on the SMTP ports, so perfectly good credentials time out
+     * before the relay is ever reached. This sends over HTTPS instead, which
+     * nothing blocks. SMTP stays the default, so local development and
+     * self-hosted deployments are unchanged.
+     */
+    brevoKey: read('BREVO_API_KEY'),
+
+    /** The sender Brevo shows, split because its API wants the parts apart. */
+    fromEmail: read('SMTP_FROM_EMAIL') || read('MAIL_FROM_EMAIL'),
+    fromName: read('SMTP_FROM_NAME', { fallback: 'VedantHR' }),
   },
 
   /**

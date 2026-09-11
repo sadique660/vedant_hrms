@@ -37,11 +37,98 @@ function getTransporter() {
   return transporter;
 }
 
+/** Strips tags for the plain-text part of a message. */
+function toPlainText(html) {
+  return String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Splits "Name <address>" into the parts Brevo's API wants separately. */
+function senderParts() {
+  const email = env.mail.fromEmail;
+  if (email) return { name: env.mail.fromName, email };
+
+  // Fall back to parsing whatever `from` was assembled from.
+  const match = /^(.*?)\s*<([^>]+)>$/.exec(env.mail.from || '');
+  return match
+    ? { name: match[1].replace(/^"|"$/g, '') || env.appName, email: match[2] }
+    : { name: env.appName, email: env.mail.from };
+}
+
+const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+
+/**
+ * Sends through Brevo's HTTP API.
+ *
+ * Same contract as the SMTP path: never throws, reports why it failed. The
+ * timeout matters as much here as it does there — this runs before employee
+ * creation answers, and a hung request would freeze the form again.
+ */
+async function sendViaBrevo({ to, subject, html, text }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+
+  try {
+    const response = await fetch(BREVO_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'api-key': env.mail.brevoKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: senderParts(),
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text || toPlainText(html),
+      }),
+      signal: controller.signal,
+    });
+
+    const body = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      /*
+       * Brevo answers with a machine-readable code and a sentence; both are
+       * worth keeping. "sender not valid" here almost always means the address
+       * has not been verified in the Brevo dashboard, which is invisible from
+       * this side and maddening to diagnose without the message.
+       */
+      const reason = body.code
+        ? `${body.code}: ${body.message ?? response.status}`
+        : `HTTP ${response.status}`;
+      logger.error(`[mail:brevo] failed to=${to} subject="${subject}" :: ${reason}`);
+      return { sent: false, reason };
+    }
+
+    logger.info(`[mail:brevo] sent to=${to} subject="${subject}" id=${body.messageId}`);
+    return { sent: true, messageId: body.messageId };
+  } catch (error) {
+    const reason = error.name === 'AbortError' ? 'Brevo request timed out' : error.message;
+    logger.error(`[mail:brevo] failed to=${to} subject="${subject}" :: ${reason}`);
+    return { sent: false, reason };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Sends an email, or logs it when MAIL_ENABLED is false. Returns a result
  * rather than throwing, so a mail outage never fails a business operation.
+ *
+ * Prefers Brevo's HTTP API when a key is configured, because the hosts this
+ * runs on may block SMTP outright; falls back to SMTP otherwise.
  */
 async function send({ to, subject, html, text }) {
+  if (!env.mail.enabled) {
+    logger.info(`[mail:disabled] to=${to} subject="${subject}"`);
+    return { sent: false, reason: 'MAIL_DISABLED' };
+  }
+
+  if (env.mail.brevoKey) {
+    return sendViaBrevo({ to, subject, html, text });
+  }
+
   const client = getTransporter();
 
   if (!client) {
@@ -55,7 +142,7 @@ async function send({ to, subject, html, text }) {
       to,
       subject,
       html,
-      text: text || String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+      text: text || toPlainText(html),
     });
     logger.info(`[mail] sent to=${to} subject="${subject}" id=${info.messageId}`);
     return { sent: true, messageId: info.messageId };
@@ -317,18 +404,76 @@ async function sendOffer({ to, fullName, jobTitle, dateOfJoining }) {
  * rather than guessed at.
  */
 async function diagnose() {
-  const summary = {
-    enabled: env.mail.enabled,
-    host: env.mail.host || '(not set)',
-    port: env.mail.port,
-    secure: env.mail.secure,
-    user: env.mail.user ? maskAddress(env.mail.user) : '(not set)',
-    hasPassword: Boolean(env.mail.password),
-    from: env.mail.from || '(not set)',
-  };
+  const usingBrevo = Boolean(env.mail.brevoKey);
+
+  const summary = usingBrevo
+    ? {
+        enabled: env.mail.enabled,
+        transport: 'brevo (HTTPS)',
+        sender: `${senderParts().name} <${senderParts().email}>`,
+        hasApiKey: true,
+      }
+    : {
+        enabled: env.mail.enabled,
+        transport: 'smtp',
+        host: env.mail.host || '(not set)',
+        port: env.mail.port,
+        secure: env.mail.secure,
+        user: env.mail.user ? maskAddress(env.mail.user) : '(not set)',
+        hasPassword: Boolean(env.mail.password),
+        from: env.mail.from || '(not set)',
+      };
 
   if (!env.mail.enabled) {
     return { ...summary, reachable: false, result: 'MAIL_DISABLED' };
+  }
+
+  /*
+   * Brevo's account endpoint is the cheapest proof that the key is real and
+   * this host can reach the API - the two things that actually differ between
+   * a working deployment and a silent one.
+   */
+  if (usingBrevo) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    const started = Date.now();
+
+    try {
+      const response = await fetch('https://api.brevo.com/v3/account', {
+        headers: { 'api-key': env.mail.brevoKey, accept: 'application/json' },
+        signal: controller.signal,
+      });
+      const body = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        return {
+          ...summary,
+          reachable: false,
+          result: body.code || `HTTP ${response.status}`,
+          message: String(body.message || '').slice(0, 160),
+          ms: Date.now() - started,
+        };
+      }
+
+      return {
+        ...summary,
+        reachable: true,
+        result: 'API_OK',
+        account: body.email,
+        plan: Array.isArray(body.plan) && body.plan[0] ? body.plan[0].type : undefined,
+        ms: Date.now() - started,
+      };
+    } catch (error) {
+      return {
+        ...summary,
+        reachable: false,
+        result: error.name === 'AbortError' ? 'TIMEOUT' : 'FAILED',
+        message: String(error.message).slice(0, 160),
+        ms: Date.now() - started,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   const client = getTransporter();
