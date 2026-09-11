@@ -41,6 +41,7 @@ const SETTINGS = [
   ['attendance.allow_mock_location', 'false', 'BOOLEAN', 'attendance', 'Allow devices reporting a mock GPS provider', false],
   ['attendance.late_grace_minutes', '15', 'NUMBER', 'attendance', 'Grace period before a check-in counts as late', false],
   ['attendance.field_max_accuracy_meters', '100', 'NUMBER', 'attendance', 'Field staff: worst GPS accuracy accepted for a punch (0 = no limit)', false],
+  ['leave.paid_days_per_month', '1', 'NUMBER', 'leave', 'Paid leave days per month', false],
   ['payroll.late_deduction_enabled', 'true', 'BOOLEAN', 'payroll', 'Deduct pay for repeated late arrivals', false],
   ['payroll.late_count_per_day_cut', '3', 'NUMBER', 'payroll', 'Late arrivals that equal one day of loss of pay', false],
   ['payroll.overtime_enabled', 'true', 'BOOLEAN', 'payroll', 'Pay for approved overtime', false],
