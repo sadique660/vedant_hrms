@@ -88,8 +88,20 @@ function availableFrom(balance) {
 }
 
 async function getBalances(employeeId, year = new Date().getUTCFullYear()) {
+  /**
+   * Balances for disabled types are hidden, not deleted.
+   *
+   * Turning a type off in Settings has to reach the employee's phone, and this
+   * is the screen it shows on — a balance card for leave nobody can apply for
+   * is an offer the apply form then refuses. The rows stay in the table, so
+   * re-enabling a type brings its balance back with the year's usage intact.
+   *
+   * Leave already taken is unaffected: request history reads its own type
+   * relation and still names the type, so disabling one never rewrites what
+   * an employee was given.
+   */
   const balances = await prisma.leaveBalance.findMany({
-    where: { employeeId, year },
+    where: { employeeId, year, leaveType: { isActive: true } },
     include: {
       leaveType: {
         select: {
