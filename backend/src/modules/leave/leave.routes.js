@@ -134,6 +134,28 @@ router.get(
   })
 );
 
+// The monthly paid allowance, so an employee can see whether this month's paid
+// day is still available before applying rather than after being told it isn't.
+router.get(
+  '/allowance',
+  asyncHandler(async (req, res) => {
+    const targetId =
+      req.query.employeeId && isAdminUser(req.user)
+        ? req.query.employeeId
+        : requireOwnEmployee(req);
+
+    const when = req.query.month ? new Date(`${req.query.month}-01T00:00:00.000Z`) : new Date();
+    if (Number.isNaN(when.getTime())) {
+      throw ApiError.badRequest('month must look like 2026-09');
+    }
+
+    return sendSuccess(res, {
+      message: 'Leave allowance loaded',
+      data: await service.getMonthlyAllowance(targetId, when),
+    });
+  })
+);
+
 router.post(
   '/balance/adjust',
   adminOnly,

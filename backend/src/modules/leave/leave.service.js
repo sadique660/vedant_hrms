@@ -397,6 +397,47 @@ async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
 }
 
 /**
+ * How much of this month's paid-leave allowance is still available.
+ *
+ * Read-only counterpart to resolvePaidDates, and deliberately counting the same
+ * thing from the same place: payableDayValue on attendance, which is what
+ * payroll sums. Deriving this from leave requests instead would let the number
+ * an employee is shown drift away from the one their payslip is built from.
+ *
+ * "used" is reported raw rather than capped, so a month that somehow overspent
+ * shows what actually happened instead of a tidy figure.
+ */
+async function getMonthlyAllowance(employeeId, when = new Date()) {
+  const config = await settingsService.getMany({ 'leave.paid_days_per_month': 1 });
+  const configured = Number(config['leave.paid_days_per_month']);
+
+  // Zero is a valid policy - no paid leave at all. A missing or negative value
+  // must not read as unlimited.
+  const allowance = Number.isFinite(configured) && configured > 0 ? configured : 0;
+
+  const monthStart = new Date(Date.UTC(when.getUTCFullYear(), when.getUTCMonth(), 1));
+  const monthEnd = new Date(Date.UTC(when.getUTCFullYear(), when.getUTCMonth() + 1, 1));
+
+  const already = await prisma.attendance.aggregate({
+    where: {
+      employeeId,
+      date: { gte: monthStart, lt: monthEnd },
+      status: { in: ['ON_LEAVE', 'HALF_DAY'] },
+    },
+    _sum: { payableDayValue: true },
+  });
+
+  const used = Number(already._sum.payableDayValue ?? 0);
+
+  return {
+    month: monthStart.toISOString().slice(0, 7),
+    allowance,
+    used,
+    remaining: Math.max(allowance - used, 0),
+  };
+}
+
+/**
  * Approve or reject. Both release the pending hold; approval also converts it
  * into `used` and writes ON_LEAVE attendance rows for the covered dates.
  */
@@ -950,6 +991,7 @@ module.exports = {
   list,
   getById,
   getBalances,
+  getMonthlyAllowance,
   getCalendar,
   adjustBalance,
   accrueMonthly,

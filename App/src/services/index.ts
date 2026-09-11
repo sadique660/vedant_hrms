@@ -52,6 +52,10 @@ export async function getAttendanceHistory(
 /* --- Leave ---------------------------------------------------------------- */
 
 export const getLeaveBalance = () => apiGet<LeaveBalanceRow[]>('/leave/balance');
+
+/** This month's paid-leave allowance and how much of it is left. */
+export const getLeaveAllowance = () =>
+  apiGet<{ month: string; allowance: number; used: number; remaining: number }>('/leave/allowance');
 export const getLeaveTypes = () => apiGet<LeaveType[]>('/leave/types');
 
 export async function getMyLeave(params: { page?: number; limit?: number; status?: string } = {}) {

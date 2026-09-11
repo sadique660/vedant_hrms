@@ -1,9 +1,9 @@
 import React from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View, StyleSheet, Alert } from 'react-native';
+import { ActivityIndicator, View, StyleSheet, Alert, AppState } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
 import {
@@ -35,12 +35,30 @@ import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+/*
+ * React Query decides "is the window focused?" from browser events that never
+ * fire in React Native, so without this bridge refetchOnWindowFocus is dead
+ * weight - the screen would keep showing whatever it fetched hours ago.
+ *
+ * Android keeps a backgrounded app's JS alive, so returning to it does not
+ * remount anything. Coming back to the foreground is therefore the only moment
+ * an employee expects the screen to catch up with a change HR made on the
+ * portal, which is exactly what this hands to the query cache.
+ */
+focusManager.setEventListener((handleFocus) => {
+  const subscription = AppState.addEventListener('change', (status) =>
+    handleFocus(status === 'active'),
+  );
+  return () => subscription.remove();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
       staleTime: 30_000,
-      refetchOnWindowFocus: false,
+      // Live now that focusManager above knows what focus means here.
+      refetchOnWindowFocus: true,
     },
   },
 });

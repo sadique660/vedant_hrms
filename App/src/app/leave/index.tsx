@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 
-import { getLeaveBalance, getMyLeave, cancelLeave } from '@/services';
+import { getLeaveBalance, getLeaveAllowance, getMyLeave, cancelLeave } from '@/services';
 import { getErrorMessage } from '@/lib/api';
 import { colors, radius, spacing, featureTones, fonts } from '@/lib/theme';
 import { formatDate, humanize } from '@/lib/format';
@@ -25,6 +25,7 @@ export default function LeaveScreen() {
 
   const balances = useQuery({ queryKey: ['leave', 'balance'], queryFn: getLeaveBalance });
   const requests = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => getMyLeave({ limit: 30 }) });
+  const allowance = useQuery({ queryKey: ['leave', 'allowance'], queryFn: getLeaveAllowance });
 
   const cancel = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => cancelLeave(id, reason),
@@ -65,10 +66,11 @@ export default function LeaveScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={balances.isRefetching || requests.isRefetching}
+              refreshing={balances.isRefetching || requests.isRefetching || allowance.isRefetching}
               onRefresh={() => {
                 void balances.refetch();
                 void requests.refetch();
+                void allowance.refetch();
               }}
               tintColor={colors.brandStrong}
             />
@@ -79,6 +81,48 @@ export default function LeaveScreen() {
             icon={<Ionicons name="add" size={19} color="#FFFFFF" />}
             full
           />
+
+          {/*
+            The monthly paid allowance, shown before the yearly balances.
+
+            It is the number that decides whether a day costs the employee
+            money, so it belongs above the per-type quotas rather than buried
+            under them — an employee with 12 days of casual leave showing still
+            only gets paid for this month's allowance.
+          */}
+          {allowance.data && allowance.data.allowance > 0 ? (
+            <>
+              <SectionTitle title="Paid leave this month" style={{ marginTop: spacing.xl }} />
+              <Card style={styles.balanceCard} accent={colors.brandStrong}>
+                <View style={styles.balanceTop}>
+                  <View style={[styles.dot, { backgroundColor: colors.brandStrong }]} />
+                  <Text style={styles.balanceName}>
+                    {allowance.data.remaining > 0 ? 'Available' : 'Used for this month'}
+                  </Text>
+                  <View style={{ flex: 1 }} />
+                  <Text style={styles.balanceBig}>{allowance.data.remaining}</Text>
+                </View>
+
+                <View style={styles.track}>
+                  <View
+                    style={[
+                      styles.trackFill,
+                      {
+                        width: `${Math.max(0, Math.min(1, allowance.data.remaining / allowance.data.allowance)) * 100}%`,
+                        backgroundColor: colors.brandStrong,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <Text style={styles.balanceMeta}>
+                  {allowance.data.remaining} of {allowance.data.allowance} paid{' '}
+                  {allowance.data.allowance === 1 ? 'day' : 'days'} left
+                  {allowance.data.remaining === 0 ? ' · further leave is unpaid' : ''}
+                </Text>
+              </Card>
+            </>
+          ) : null}
 
           <SectionTitle title="Your balance" style={{ marginTop: spacing.xl }} />
           {rows.length === 0 ? (
