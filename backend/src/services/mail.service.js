@@ -15,6 +15,23 @@ function getTransporter() {
     port: env.mail.port,
     secure: env.mail.secure,
     auth: env.mail.user ? { user: env.mail.user, pass: env.mail.password } : undefined,
+
+    /*
+     * Fail fast when the SMTP host cannot be reached.
+     *
+     * Nodemailer waits two minutes to connect and ten on a quiet socket, and
+     * creating an employee sends the welcome mail before it answers - so a host
+     * that simply never accepts the connection (a blocked egress port, say)
+     * left the form spinning on "Creating..." for two minutes. Long enough that
+     * people click again and get a duplicate employee, which is a worse outcome
+     * than an undelivered email.
+     *
+     * The account is still created and the temporary password comes back in the
+     * response, so failing early costs nothing but the email.
+     */
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 20_000,
   });
 
   return transporter;
