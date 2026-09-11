@@ -90,17 +90,17 @@ export default function LeaveScreen() {
             under them — an employee with 12 days of casual leave showing still
             only gets paid for this month's allowance.
           */}
-          {allowance.data && allowance.data.allowance > 0 ? (
+          {allowance.data && allowance.data.perMonth > 0 ? (
             <>
-              <SectionTitle title="Paid leave this month" style={{ marginTop: spacing.xl }} />
+              <SectionTitle title="Paid leave" style={{ marginTop: spacing.xl }} />
               <Card style={styles.balanceCard} accent={colors.brandStrong}>
                 <View style={styles.balanceTop}>
                   <View style={[styles.dot, { backgroundColor: colors.brandStrong }]} />
                   <Text style={styles.balanceName}>
-                    {allowance.data.remaining > 0 ? 'Available' : 'Used for this month'}
+                    {allowance.data.available > 0 ? 'Available now' : 'None left'}
                   </Text>
                   <View style={{ flex: 1 }} />
-                  <Text style={styles.balanceBig}>{allowance.data.remaining}</Text>
+                  <Text style={styles.balanceBig}>{allowance.data.available}</Text>
                 </View>
 
                 <View style={styles.track}>
@@ -108,17 +108,32 @@ export default function LeaveScreen() {
                     style={[
                       styles.trackFill,
                       {
-                        width: `${Math.max(0, Math.min(1, allowance.data.remaining / allowance.data.allowance)) * 100}%`,
+                        width: `${
+                          allowance.data.accrued > 0
+                            ? Math.max(0, Math.min(1, allowance.data.available / allowance.data.accrued)) * 100
+                            : 0
+                        }%`,
                         backgroundColor: colors.brandStrong,
                       },
                     ]}
                   />
                 </View>
 
+                {/*
+                  Says where the number came from, because an employee who sees
+                  2 when the policy says one a month will otherwise assume it is
+                  wrong.
+                */}
                 <Text style={styles.balanceMeta}>
-                  {allowance.data.remaining} of {allowance.data.allowance} paid{' '}
-                  {allowance.data.allowance === 1 ? 'day' : 'days'} left
-                  {allowance.data.remaining === 0 ? ' · further leave is unpaid' : ''}
+                  {allowance.data.available} paid {allowance.data.available === 1 ? 'day' : 'days'} left
+                  {allowance.data.carriedForward > 0
+                    ? ` · ${allowance.data.carriedForward} carried over`
+                    : ''}
+                  {allowance.data.available === 0 ? ' · further leave is unpaid' : ''}
+                </Text>
+                <Text style={styles.balanceMeta}>
+                  {allowance.data.perMonth} a month, unused days carry forward until{' '}
+                  {allowance.data.cycleEnd}
                 </Text>
               </Card>
             </>

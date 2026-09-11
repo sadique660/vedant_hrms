@@ -134,8 +134,9 @@ router.get(
   })
 );
 
-// The monthly paid allowance, so an employee can see whether this month's paid
-// day is still available before applying rather than after being told it isn't.
+// The paid-leave balance, so an employee can see what is actually free to take
+// - including days carried in from earlier months - before applying rather
+// than after being told it wasn't.
 router.get(
   '/allowance',
   asyncHandler(async (req, res) => {
@@ -151,7 +152,7 @@ router.get(
 
     return sendSuccess(res, {
       message: 'Leave allowance loaded',
-      data: await service.getMonthlyAllowance(targetId, when),
+      data: await service.getPaidLeaveAllowance(targetId, when),
     });
   })
 );

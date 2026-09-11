@@ -348,48 +348,113 @@ async function apply(employeeId, payload, req) {
  * Returns the set of dates to pay for; everything else in `chargedDates` is
  * unpaid.
  */
+/** Month number since year 0, so month arithmetic never wraps badly. */
+function monthIndex(date) {
+  return date.getUTCFullYear() * 12 + date.getUTCMonth();
+}
+
+/**
+ * The window unused paid leave carries across.
+ *
+ * Paid days accumulate month by month and are spendable later in the same
+ * cycle, but they do not roll on forever - the cycle is the company's financial
+ * year, so whatever is unused lapses at its end rather than building into a
+ * liability no budget planned for. With the default April start that means
+ * days earned from April are still available in March and gone on 1 April.
+ */
+function paidLeaveCycle(when, startMonth) {
+  const configured = Number(startMonth);
+  const month = Number.isFinite(configured) && configured >= 1 && configured <= 12
+    ? configured - 1
+    : 0;
+
+  const year = when.getUTCFullYear();
+  const start = new Date(Date.UTC(when.getUTCMonth() >= month ? year : year - 1, month, 1));
+  const end = new Date(Date.UTC(start.getUTCFullYear() + 1, month, 1));
+  return { start, end };
+}
+
+/** Paid days earned by the end of `when`'s month, for someone who joined then. */
+function accruedBy(when, cycleStart, joinedOn, perMonth) {
+  const joinedMonth = joinedOn
+    ? new Date(Date.UTC(joinedOn.getUTCFullYear(), joinedOn.getUTCMonth(), 1))
+    : cycleStart;
+
+  // Nobody accrues for months before they joined, or before the cycle opened.
+  const from = joinedMonth > cycleStart ? joinedMonth : cycleStart;
+  const months = monthIndex(when) - monthIndex(from) + 1;
+  return months > 0 ? months * perMonth : 0;
+}
+
+/** The two settings the paid-leave rules are built from. */
+async function paidLeaveConfig() {
+  const config = await settingsService.getMany({
+    'leave.paid_days_per_month': 1,
+    'company.fiscal_year_start_month': 4,
+  });
+
+  const configured = Number(config['leave.paid_days_per_month']);
+  return {
+    // Zero is a valid policy - no paid leave at all. A missing or negative
+    // value must not read as unlimited.
+    perMonth: Number.isFinite(configured) && configured > 0 ? configured : 0,
+    cycleStartMonth: Number(config['company.fiscal_year_start_month']),
+  };
+}
+
+/**
+ * Which of these leave days the company actually pays for.
+ *
+ * Paid days accrue monthly and accumulate: an employee who did not take their
+ * August day has two available in September. What is spendable on any given
+ * date is everything earned up to that date's month, minus everything already
+ * charged in the same cycle - so a request is measured against a running
+ * balance rather than against the month it happens to fall in.
+ *
+ * Returns the set of dates to pay for; everything else in `chargedDates` is
+ * unpaid.
+ */
 async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
-  // An unpaid type is unpaid whatever the allowance has left.
+  // An unpaid type is unpaid however much balance is left.
   if (!leaveType.isPaid) return new Set();
 
-  const config = await settingsService.getMany({ 'leave.paid_days_per_month': 1 });
-  const allowance = Number(config['leave.paid_days_per_month']);
+  const { perMonth, cycleStartMonth } = await paidLeaveConfig();
+  if (perMonth <= 0) return new Set();
 
-  // Zero is a valid policy — no paid leave at all. A negative or missing value
-  // must not read as unlimited.
-  if (!Number.isFinite(allowance) || allowance <= 0) return new Set();
+  const employee = await tx.employee.findUnique({
+    where: { id: employeeId },
+    select: { dateOfJoining: true },
+  });
 
   const paid = new Set();
-  /** Counted per month, so a request spanning two draws on each separately. */
-  const spentByMonth = new Map();
+  /** Running total per cycle, so a request spanning two draws on each. */
+  const spentByCycle = new Map();
 
   for (const date of [...chargedDates].sort((a, b) => a - b)) {
-    const key = `${date.getUTCFullYear()}-${date.getUTCMonth()}`;
+    const cycle = paidLeaveCycle(date, cycleStartMonth);
+    const key = cycle.start.toISOString();
 
-    if (!spentByMonth.has(key)) {
-      const monthStart = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-      const monthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
-
+    if (!spentByCycle.has(key)) {
       /*
        * Read from attendance, not from leave requests. payableDayValue lives
        * there and payroll sums it from there, so counting anything else could
-       * let the allowance and the payslip disagree.
+       * let the balance and the payslip disagree.
        */
       const already = await tx.attendance.aggregate({
         where: {
           employeeId,
-          date: { gte: monthStart, lt: monthEnd },
+          date: { gte: cycle.start, lt: cycle.end },
           status: { in: ['ON_LEAVE', 'HALF_DAY'] },
         },
         _sum: { payableDayValue: true },
       });
-      spentByMonth.set(key, Number(already._sum.payableDayValue ?? 0));
+      spentByCycle.set(key, Number(already._sum.payableDayValue ?? 0));
     }
 
-    const spent = spentByMonth.get(key);
-    if (spent < allowance) {
+    const spent = spentByCycle.get(key);
+    if (spent < accruedBy(date, cycle.start, employee?.dateOfJoining, perMonth)) {
       paid.add(date.getTime());
-      spentByMonth.set(key, spent + 1);
+      spentByCycle.set(key, spent + 1);
     }
   }
 
@@ -397,43 +462,51 @@ async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
 }
 
 /**
- * How much of this month's paid-leave allowance is still available.
+ * The paid-leave balance an employee can actually spend right now.
  *
- * Read-only counterpart to resolvePaidDates, and deliberately counting the same
- * thing from the same place: payableDayValue on attendance, which is what
- * payroll sums. Deriving this from leave requests instead would let the number
- * an employee is shown drift away from the one their payslip is built from.
+ * Read-only counterpart to resolvePaidDates, counting the same thing from the
+ * same place: payableDayValue on attendance, which is what payroll sums.
+ * Deriving this from leave requests instead would let the number an employee is
+ * shown drift away from the one their payslip is built from.
  *
- * "used" is reported raw rather than capped, so a month that somehow overspent
+ * "used" is reported raw rather than capped, so a cycle that somehow overspent
  * shows what actually happened instead of a tidy figure.
  */
-async function getMonthlyAllowance(employeeId, when = new Date()) {
-  const config = await settingsService.getMany({ 'leave.paid_days_per_month': 1 });
-  const configured = Number(config['leave.paid_days_per_month']);
+async function getPaidLeaveAllowance(employeeId, when = new Date(), client = prisma) {
+  const { perMonth, cycleStartMonth } = await paidLeaveConfig();
+  const cycle = paidLeaveCycle(when, cycleStartMonth);
 
-  // Zero is a valid policy - no paid leave at all. A missing or negative value
-  // must not read as unlimited.
-  const allowance = Number.isFinite(configured) && configured > 0 ? configured : 0;
+  const employee = await client.employee.findUnique({
+    where: { id: employeeId },
+    select: { dateOfJoining: true },
+  });
 
-  const monthStart = new Date(Date.UTC(when.getUTCFullYear(), when.getUTCMonth(), 1));
-  const monthEnd = new Date(Date.UTC(when.getUTCFullYear(), when.getUTCMonth() + 1, 1));
+  const accrued = perMonth > 0
+    ? accruedBy(when, cycle.start, employee?.dateOfJoining, perMonth)
+    : 0;
 
-  const already = await prisma.attendance.aggregate({
+  const already = await client.attendance.aggregate({
     where: {
       employeeId,
-      date: { gte: monthStart, lt: monthEnd },
+      date: { gte: cycle.start, lt: cycle.end },
       status: { in: ['ON_LEAVE', 'HALF_DAY'] },
     },
     _sum: { payableDayValue: true },
   });
 
   const used = Number(already._sum.payableDayValue ?? 0);
+  const available = Math.max(accrued - used, 0);
 
   return {
-    month: monthStart.toISOString().slice(0, 7),
-    allowance,
+    month: `${when.getUTCFullYear()}-${String(when.getUTCMonth() + 1).padStart(2, '0')}`,
+    perMonth,
+    accrued,
     used,
-    remaining: Math.max(allowance - used, 0),
+    available,
+    /** Everything beyond this month's own day, i.e. what rolled in. */
+    carriedForward: Math.max(available - perMonth, 0),
+    cycleStart: cycle.start.toISOString().slice(0, 10),
+    cycleEnd: new Date(cycle.end.getTime() - 86400000).toISOString().slice(0, 10),
   };
 }
 
@@ -991,7 +1064,7 @@ module.exports = {
   list,
   getById,
   getBalances,
-  getMonthlyAllowance,
+  getPaidLeaveAllowance,
   getCalendar,
   adjustBalance,
   accrueMonthly,

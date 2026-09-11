@@ -53,9 +53,19 @@ export async function getAttendanceHistory(
 
 export const getLeaveBalance = () => apiGet<LeaveBalanceRow[]>('/leave/balance');
 
-/** This month's paid-leave allowance and how much of it is left. */
-export const getLeaveAllowance = () =>
-  apiGet<{ month: string; allowance: number; used: number; remaining: number }>('/leave/allowance');
+/** Paid leave that accrues monthly and carries forward within the cycle. */
+export interface PaidLeaveAllowance {
+  month: string;
+  perMonth: number;
+  accrued: number;
+  used: number;
+  available: number;
+  carriedForward: number;
+  cycleStart: string;
+  cycleEnd: string;
+}
+
+export const getLeaveAllowance = () => apiGet<PaidLeaveAllowance>('/leave/allowance');
 export const getLeaveTypes = () => apiGet<LeaveType[]>('/leave/types');
 
 export async function getMyLeave(params: { page?: number; limit?: number; status?: string } = {}) {

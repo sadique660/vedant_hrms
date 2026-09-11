@@ -6,6 +6,7 @@ const { summariseStatusCounts } = require('../../config/constants');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const notificationService = require('../../services/notification.service');
+const leaveService = require('../leave/leave.service');
 const {
   today,
   toDateOnly,
@@ -539,10 +540,13 @@ async function getEmployeeDashboard(userId, employeeId) {
 
   const year = new Date().getUTCFullYear();
 
-  const [leaveBalances, holidays, notices, occasions, payslip, pendingLeaves] =
+  const [leaveBalances, holidays, notices, occasions, payslip, pendingLeaves, paidLeave] =
     await Promise.all([
       prisma.leaveBalance.findMany({
-        where: { employeeId, year },
+        // Disabled types are hidden here for the same reason as on the leave
+        // screen: a balance for leave nobody can apply for is an offer the
+        // apply form then refuses.
+        where: { employeeId, year, leaveType: { isActive: true } },
         include: {
           leaveType: { select: { id: true, name: true, code: true, colorHex: true } },
         },
@@ -553,6 +557,7 @@ async function getEmployeeDashboard(userId, employeeId) {
       getUpcomingOccasions(7, userId),
       getLatestPayslip(employeeId),
       prisma.leaveRequest.count({ where: { employeeId, status: 'PENDING' } }),
+      leaveService.getPaidLeaveAllowance(employeeId),
     ]);
 
   return {
@@ -575,6 +580,15 @@ async function getEmployeeDashboard(userId, employeeId) {
         available: allocated + carriedForward - used - pending,
       };
     }),
+    /*
+     * What the employee can actually take without losing pay.
+     *
+     * The per-type quotas above are an annual entitlement; this is the paid
+     * balance that accrues monthly and carries forward, and it is the number
+     * the home screen leads with — summing the quotas instead would promise
+     * 27 days to someone entitled to two.
+     */
+    paidLeave,
     holidays,
     notices,
     occasions,

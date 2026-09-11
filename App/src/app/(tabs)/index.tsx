@@ -146,7 +146,17 @@ export default function DashboardScreen() {
     .slice(0, 3);
   const payslip = dashboard.data?.payslip as any;
 
-  const totalAvailable = balances.reduce((sum, b) => sum + Number(b.available ?? 0), 0);
+  /*
+   * The paid balance, not the sum of the yearly quotas.
+   *
+   * Those quotas say how much of each type may be requested; this says how much
+   * can be taken without losing pay, which is the question someone opening the
+   * app is actually asking. Falls back to the sum only if an older server has
+   * not sent the figure yet.
+   */
+  const paidLeave = dashboard.data?.paidLeave;
+  const totalAvailable =
+    paidLeave?.available ?? balances.reduce((sum, b) => sum + Number(b.available ?? 0), 0);
   const pendingLeaves = Number(dashboard.data?.pendingLeaveRequests ?? 0);
 
   return (
