@@ -34,6 +34,7 @@ import { WORK_MODE_HINT } from "@/types";
 import { getErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Labelled, Section, selectClass } from "@/components/employees/form-fields";
 
 /* --- Form schema ---------------------------------------------------------- */
 
@@ -127,68 +128,6 @@ const schema = z
   );
 
 type FormValues = z.infer<typeof schema>;
-
-/* --- Field helpers -------------------------------------------------------- */
-
-function Labelled({
-  label,
-  htmlFor,
-  error,
-  required,
-  hint,
-  children,
-  className,
-}: {
-  label: string;
-  htmlFor: string;
-  error?: string;
-  required?: boolean;
-  hint?: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={className}>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-medium text-ink-2">
-        {label}
-        {required && <span className="ml-0.5 text-critical-ink">*</span>}
-      </label>
-      {children}
-      {hint && !error && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
-      {error && <p className="mt-1 text-xs text-critical-ink">{error}</p>}
-    </div>
-  );
-}
-
-const selectClass =
-  "h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25";
-
-function Section({
-  title,
-  icon: Icon,
-  description,
-  children,
-}: {
-  title: string;
-  icon: React.ElementType;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle className="flex items-center gap-2">
-            <Icon className="size-4 text-ink-muted" aria-hidden />
-            {title}
-          </CardTitle>
-          {description && <p className="mt-0.5 text-xs text-ink-muted">{description}</p>}
-        </div>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  );
-}
 
 /* --- Page ----------------------------------------------------------------- */
 

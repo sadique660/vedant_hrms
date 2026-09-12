@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Archive,
   ArchiveRestore,
+  Pencil,
   KeyRound,
   Navigation,
   Loader2,
@@ -324,6 +325,20 @@ export default function EmployeeProfilePage() {
 
           {isAdmin && (
             <div className="flex gap-2">
+              {/*
+                Editing is hidden for an archived employee: their login is
+                disabled and their history is being preserved, so a form that
+                silently reactivates fields would be the wrong tool. Restore
+                first, then edit.
+              */}
+              {!data.deletedAt && (
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/employees/${data.id}/edit`}>
+                    <Pencil className="size-3.5" />
+                    Edit details
+                  </Link>
+                </Button>
+              )}
               {data.deletedAt ? (
                 <Button
                   size="sm"
