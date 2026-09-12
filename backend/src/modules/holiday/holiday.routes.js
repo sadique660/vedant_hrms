@@ -9,6 +9,7 @@ const { ROLES } = require('../../config/constants');
 const asyncHandler = require('../../utils/asyncHandler');
 const { sendSuccess, sendCreated } = require('../../utils/response');
 const { idParam } = require('../../utils/validators');
+const { prisma } = require('../../config/prisma');
 
 const router = express.Router();
 
@@ -20,9 +21,29 @@ router.get(
   '/',
   validate({ query: schemas.listHolidaysSchema }),
   asyncHandler(async (req, res) => {
+    const query = { ...req.query };
+
+    /*
+     * An employee sees their own office's calendar, the same one the dashboard
+     * counts from.
+     *
+     * Without this the office filter only applied when the caller thought to
+     * ask for it, which the app does not — so the calendar listed every
+     * office's holidays while the dashboard listed one office's, and the two
+     * disagreed for anyone outside the head office. Admins still pass an office
+     * explicitly to inspect a particular one.
+     */
+    if (!isAdminUser(req.user) && req.user.employeeId && !query.officeLocationId) {
+      const employee = await prisma.employee.findUnique({
+        where: { id: req.user.employeeId },
+        select: { officeLocationId: true },
+      });
+      if (employee?.officeLocationId) query.officeLocationId = employee.officeLocationId;
+    }
+
     return sendSuccess(res, {
       message: 'Holidays loaded',
-      data: await service.list(req.query),
+      data: await service.list(query),
     });
   })
 );
