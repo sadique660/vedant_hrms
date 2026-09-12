@@ -70,7 +70,32 @@ router.put(
     const before = await prisma.leaveType.findUnique({ where: { id: req.params.id } });
     if (!before) throw ApiError.notFound('Leave type not found');
 
-    const after = await prisma.leaveType.update({ where: { id: req.params.id }, data: req.body });
+    /*
+     * Turning off the last enabled type closes leave for the whole company.
+     *
+     * The apply form then has nothing to offer, so its submit button can never
+     * enable and employees get a dead screen with no explanation. That is a
+     * reasonable thing to decide and an unreasonable thing to do by accident,
+     * and it has happened three times from a settings toggle that looked
+     * harmless — so it is refused here rather than only warned about in one
+     * screen, which leaves any other client free to repeat it.
+     */
+    if (before.isActive && req.body.isActive === false && !req.body.confirmCloseLeave) {
+      const stillEnabled = await prisma.leaveType.count({
+        where: { isActive: true, id: { not: req.params.id } },
+      });
+
+      if (stillEnabled === 0) {
+        throw ApiError.conflict(
+          `"${before.name}" is the only enabled leave type. Turning it off means nobody can ` +
+            'apply for leave at all — the apply form in the app will be empty. Enable another ' +
+            'type first, or repeat this with confirmCloseLeave to close leave deliberately.'
+        );
+      }
+    }
+
+    const { confirmCloseLeave: _confirm, ...changes } = req.body;
+    const after = await prisma.leaveType.update({ where: { id: req.params.id }, data: changes });
     await auditService.recordUpdate({
       req,
       entityType: 'LeaveType',

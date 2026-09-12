@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CalendarRange, Loader2, IndianRupee, TriangleAlert } from "lucide-react";
 
-import { apiGet, apiPut } from "@/lib/api";
+import { apiGet, apiPut, getErrorMessage } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -41,15 +41,25 @@ export function LeaveTypesPanel() {
   });
 
   const toggle = useMutation({
-    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
-      apiPut(`/leave/types/${id}`, { isActive }),
+    mutationFn: ({
+      id,
+      isActive,
+      confirmCloseLeave,
+    }: {
+      id: string;
+      isActive: boolean;
+      confirmCloseLeave?: boolean;
+    }) => apiPut(`/leave/types/${id}`, { isActive, confirmCloseLeave }),
     onMutate: ({ id }) => setPendingId(id),
     onSettled: () => setPendingId(null),
     onSuccess: (_data, { isActive }) => {
       void queryClient.invalidateQueries({ queryKey: ["leave-types"] });
       toast.success(isActive ? "Leave type enabled" : "Leave type disabled");
     },
-    onError: () => toast.error("Could not change that leave type"),
+    onError: (error) =>
+      toast.error(getErrorMessage(error, "Could not change that leave type"), {
+        duration: 8000,
+      }),
   });
 
   if (query.isLoading) return <Skeleton className="h-[280px] rounded-card" />;
@@ -147,6 +157,13 @@ export function LeaveTypesPanel() {
                           `will be empty. Continue?`,
                       );
                       if (!confirmed) return;
+                      // The API refuses this without the flag, on purpose.
+                      toggle.mutate({
+                        id: type.id,
+                        isActive: false,
+                        confirmCloseLeave: true,
+                      });
+                      return;
                     }
                     toggle.mutate({ id: type.id, isActive: e.target.checked });
                   }}

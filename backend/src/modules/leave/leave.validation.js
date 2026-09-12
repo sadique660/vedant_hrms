@@ -86,10 +86,17 @@ const leaveTypeSchema = z.object({
   description: optional(z.string().trim().max(2000)),
 });
 
-const leaveTypeUpdateSchema = leaveTypeSchema.partial().refine(
-  (data) => Object.keys(data).length > 0,
-  { message: 'Provide at least one field to update' }
-);
+const leaveTypeUpdateSchema = leaveTypeSchema
+  .partial()
+  /*
+   * Not a column: the route uses it to let an admin disable the last enabled
+   * type on purpose. Declared here because unknown keys are stripped before the
+   * route sees the body, so an undeclared flag could never arrive.
+   */
+  .extend({ confirmCloseLeave: z.boolean().optional() })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Provide at least one field to update',
+  });
 
 /** Manual balance adjustment — comp-off credit, correction, encashment. */
 const adjustBalanceSchema = z.object({
