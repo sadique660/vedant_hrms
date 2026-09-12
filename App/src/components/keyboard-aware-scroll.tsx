@@ -23,20 +23,18 @@ type Props = ScrollViewProps & {
 /**
  * A ScrollView that keeps the field you are typing in above the keyboard.
  *
- * Avoiding the keyboard and revealing the focused field are two different
- * problems, and only the first was handled. KeyboardAvoidingView shrinks the
- * area the content is laid out in, which is enough for a short form — but on a
- * long one the field you tapped can sit below the fold of that smaller area,
- * and nothing scrolls it up. That is why a reason box halfway down a form stays
- * hidden even on a screen that already "handles" the keyboard.
+ * Android does the work itself: the app declares softwareKeyboardLayoutMode
+ * "pan", so the system slides the whole window up until the focused field
+ * clears the keyboard. That is the one mechanism guaranteed to know where the
+ * keyboard actually is.
  *
- * So this also measures the focused input once the keyboard is up and scrolls
- * by exactly the overlap. On Android the window itself resizes, so the visible
- * bottom is the window height; on iOS the window keeps its size and the
- * keyboard sits over it, so its height has to be subtracted.
+ * Measuring it here instead was the earlier attempt and it did nothing: the
+ * calculation leaned on Dimensions.get('window') shrinking when the keyboard
+ * opens, which on Android it does not, so the overlap always came out negative
+ * and nothing ever scrolled.
  *
- * If anything cannot be measured it does nothing, which leaves the screen
- * behaving as it did before rather than jumping somewhere wrong.
+ * iOS pans nothing, so there it keeps the measure-and-scroll path, where the
+ * window height is stable and the keyboard height is reported reliably.
  */
 export function KeyboardAwareScrollView({
   children,
@@ -48,6 +46,9 @@ export function KeyboardAwareScrollView({
   const offset = React.useRef(0);
 
   React.useEffect(() => {
+    // Android is already panning the window; scrolling too would double the move.
+    if (Platform.OS !== 'ios') return;
+
     const onShow = Keyboard.addListener('keyboardDidShow', (event) => {
       const focused = TextInput.State.currentlyFocusedInput?.();
       if (!focused || typeof (focused as any).measureInWindow !== 'function') return;
@@ -55,13 +56,9 @@ export function KeyboardAwareScrollView({
       (focused as any).measureInWindow((_x: number, y: number, _w: number, height: number) => {
         if (typeof y !== 'number' || typeof height !== 'number') return;
 
-        const windowHeight = Dimensions.get('window').height;
-        const visibleBottom =
-          Platform.OS === 'android'
-            ? windowHeight // adjustResize has already taken the keyboard off
-            : windowHeight - event.endCoordinates.height;
-
+        const visibleBottom = Dimensions.get('window').height - event.endCoordinates.height;
         const overlap = y + height + GAP - visibleBottom;
+
         if (overlap > 0) {
           scrollRef.current?.scrollTo({ y: offset.current + overlap, animated: true });
         }

@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "android": {
       "package": "com.vedantasset.hrms",
-      "softwareKeyboardLayoutMode": "resize",
+      "softwareKeyboardLayoutMode": "pan",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#1E40AF",
