@@ -96,7 +96,11 @@ router.get(
   asyncHandler(async (req, res) => {
     // Salary is visible to admins and to the employee themselves — which, per
     // resolveEmployee, is everyone who reaches this line.
-    const employee = await service.getById(req.employeeId, { includeSalary: true });
+    const employee = await service.getById(req.employeeId, {
+      includeSalary: true,
+      // Only an admin needs to see an archived record — to restore it.
+      includeArchived: isAdminUser(req.user),
+    });
     return sendSuccess(res, { message: 'Employee loaded', data: employee });
   })
 );

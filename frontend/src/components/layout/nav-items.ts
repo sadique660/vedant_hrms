@@ -14,6 +14,7 @@ import {
   TrendingUp,
   IndianRupee,
   CalendarDays,
+  PartyPopper,
   ShieldCheck,
   FolderClosed,
   Settings,
@@ -78,6 +79,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Support Tool",
     items: [
       { label: "Work Calendar", href: "/calendar", icon: CalendarDays },
+      { label: "Celebrations", href: "/celebrations", icon: PartyPopper, roles: ADMIN },
       { label: "Files", href: "/files", icon: FolderClosed, comingSoon: true },
       { label: "Security", href: "/security", icon: ShieldCheck, roles: ADMIN, comingSoon: true },
       { label: "Settings", href: "/settings", icon: Settings, roles: ADMIN },

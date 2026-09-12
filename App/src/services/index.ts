@@ -163,16 +163,64 @@ export async function removeProfilePhoto() {
 export const getOccasions = (days = 30) =>
   apiGet<Occasion[]>('/dashboard/occasions', { params: { days } });
 
+/** One occurrence of a celebration: this person's birthday, this year. */
+export interface Celebration {
+  /** Identifies the occurrence, e.g. "birthday:<uuid>:2026". */
+  key: string;
+  kind: 'BIRTHDAY' | 'WORK_ANNIVERSARY' | 'COMPANY';
+  title: string;
+  date: string;
+  year: number;
+  /** 0 means today; null for a celebration that has passed. */
+  daysAway: number | null;
+  wishCount: number;
+  wishedByMe: boolean;
+  /** Wishes open on the day and close with it. Reading never closes. */
+  canWish: boolean;
+
+  employeeId?: string;
+  fullName?: string;
+  photoUrl?: string | null;
+  designation?: string | null;
+  years?: number;
+
+  celebrationId?: string;
+  description?: string | null;
+  emoji?: string | null;
+}
+
+export interface Wish {
+  id: string;
+  message: string | null;
+  emoji: string | null;
+  createdAt: string;
+  sender: { id: string | null; fullName: string; photoUrl: string | null };
+}
+
+export const getCelebrations = (days = 30) =>
+  apiGet<Celebration[]>('/celebrations', { params: { days } });
+
+/** Celebrations that have passed and were wished — the history. */
+export const getPastCelebrations = (limit = 40) =>
+  apiGet<Celebration[]>('/celebrations/past', { params: { limit } });
+
+export const getCelebration = (key: string) =>
+  apiGet<Celebration & { wishes: Wish[] }>(`/celebrations/${encodeURIComponent(key)}`);
+
+/** The greetings the server accepts, so the picker cannot offer a rejected one. */
+export const getGreetings = () => apiGet<string[]>('/celebrations/greetings');
+
 /**
- * Sends a colleague a wish. Only valid on the day itself - the server refuses
- * anything else, which is what stops an early tap burning the one wish per
- * person, per occasion, per year that the schema allows.
+ * Adds a wish to one celebration.
+ *
+ * Only valid on the day itself - the server refuses anything else, which is
+ * what stops an early tap burning the one wish per person, per occurrence.
  */
-export const wishColleague = (
-  employeeId: string,
-  occasion: 'BIRTHDAY' | 'WORK_ANNIVERSARY',
-  message?: string,
-) => apiPost<{ wishedByMe: boolean }>(`/dashboard/occasions/${employeeId}/wish`, { occasion, message });
+export const addWish = (key: string, body: { message?: string; emoji?: string }) =>
+  apiPost<{ key: string; wishes: Wish[] }>(
+    `/celebrations/${encodeURIComponent(key)}/wishes`,
+    body,
+  );
 
 /* --- Account --------------------------------------------------------------- */
 

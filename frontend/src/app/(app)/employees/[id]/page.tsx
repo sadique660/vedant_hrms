@@ -358,6 +358,7 @@ export default function EmployeeProfilePage() {
                   </Link>
                 </Button>
               )}
+
               {data.deletedAt ? (
                 <Button
                   size="sm"
@@ -375,8 +376,15 @@ export default function EmployeeProfilePage() {
                   onClick={() => {
                     if (
                       window.confirm(
-                        `Archive ${data.fullName}? Their login will be disabled and all active ` +
-                          `sessions revoked. Attendance and payroll history are kept.`,
+                        `Archive ${data.fullName}?
+
+They will be REMOVED FROM THE EMPLOYEE ` +
+                          `LIST and can only be found by showing archived records. Their login ` +
+                          `is disabled and sessions revoked; attendance and payroll history are ` +
+                          `kept.
+
+You can restore them later from Employees, by showing archived ` +
+                          `records.`,
                       )
                     ) {
                       archive.mutate();

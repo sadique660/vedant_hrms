@@ -1,13 +1,11 @@
 import React from 'react';
 import { View, Image, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '@/components/ui/text';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import dayjs from 'dayjs';
 
-import { wishColleague } from '@/services';
-import { getErrorMessage, resolveMediaUrl } from '@/lib/api';
+import { resolveMediaUrl } from '@/lib/api';
 import { colors, radius, spacing, shadow, fonts } from '@/lib/theme';
 import { getInitials } from '@/lib/format';
 import type { Occasion } from '@/lib/types';
@@ -20,6 +18,17 @@ export function occasionTone(o: Occasion) {
   return isBirthday(o)
     ? { fg: colors.rose, tint: colors.roseTint, icon: 'gift' as const }
     : { fg: colors.warningInk, tint: colors.warningTint, icon: 'ribbon' as const };
+}
+
+/**
+ * The occurrence this row points at.
+ *
+ * Built here rather than sent by the dashboard, which predates celebrations
+ * having identities of their own — the year comes from the date the occasion
+ * falls on, so last year's card and this year's stay distinct.
+ */
+export function occasionKey(o: Occasion) {
+  return `${o.occasion.toLowerCase()}:${o.id}:${dayjs(o.date).year()}`;
 }
 
 export function occasionLabel(o: Occasion) {
@@ -35,31 +44,22 @@ export function whenLabel(o: Occasion) {
 
 /* --- One person -------------------------------------------------------------- */
 
-export function OccasionRow({
-  occasion,
-  onWished,
-}: {
-  occasion: Occasion;
-  onWished?: () => void;
-}) {
-  const queryClient = useQueryClient();
+/**
+ * Opens the celebration rather than wishing in place.
+ *
+ * A wish is a message now, not a tap — it carries words and a greeting and
+ * joins a thread others can read, none of which fits on a dashboard row.
+ */
+export function OccasionRow({ occasion }: { occasion: Occasion; onWished?: () => void }) {
+  const router = useRouter();
   const tone = occasionTone(occasion);
   const photo = resolveMediaUrl(occasion.photoUrl);
-  const [error, setError] = React.useState<string | null>(null);
 
-  const wish = useMutation({
-    mutationFn: () => wishColleague(occasion.id, occasion.occasion),
-    onSuccess: () => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      void queryClient.invalidateQueries({ queryKey: ['occasions'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      onWished?.();
-    },
-    onError: (e) => setError(getErrorMessage(e)),
-  });
+  const open = () =>
+    router.push({ pathname: '/celebration/[key]', params: { key: occasionKey(occasion) } });
 
   return (
-    <View style={styles.row}>
+    <Pressable onPress={open} style={styles.row}>
       <View style={[styles.avatar, { backgroundColor: tone.tint }]}>
         {photo ? (
           <Image source={{ uri: photo }} style={styles.avatarImage} />
@@ -81,7 +81,6 @@ export function OccasionRow({
           {occasionLabel(occasion)}
           {occasion.designation ? ` · ${occasion.designation}` : ''}
         </Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
 
       {isToday(occasion) ? (
@@ -91,31 +90,15 @@ export function OccasionRow({
             <Text style={styles.wishedText}>Wished</Text>
           </View>
         ) : (
-          <Pressable
-            onPress={() => {
-              setError(null);
-              wish.mutate();
-            }}
-            disabled={wish.isPending}
-            style={({ pressed }) => [
-              styles.wishButton,
-              { backgroundColor: tone.fg },
-              pressed && { opacity: 0.85 },
-            ]}>
-            {wish.isPending ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <>
-                <Ionicons name="heart" size={13} color="#FFFFFF" />
-                <Text style={styles.wishButtonText}>Wish</Text>
-              </>
-            )}
-          </Pressable>
+          <View style={[styles.wishButton, { backgroundColor: tone.fg }]}>
+            <Ionicons name="heart" size={13} color="#FFFFFF" />
+            <Text style={styles.wishButtonText}>Wish</Text>
+          </View>
         )
       ) : (
         <Text style={[styles.when, { color: tone.fg }]}>{whenLabel(occasion)}</Text>
       )}
-    </View>
+    </Pressable>
   );
 }
 

@@ -210,12 +210,19 @@ const PROFILE_INCLUDE = {
 };
 
 /** Callers must already have authorised access — see shapeProfile's note. */
-async function getById(id, { includeSalary = true } = {}) {
+async function getById(id, { includeSalary = true, includeArchived = false } = {}) {
   const include = { ...PROFILE_INCLUDE };
   if (!includeSalary) delete include.salaryStructures;
 
+  /*
+   * Admins can open an archived profile; everyone else gets a 404.
+   *
+   * Restoring someone lives on their profile, and the profile refused to load
+   * once they were archived — so the one action that undoes archiving could not
+   * be reached, and archiving looked permanent when it never was.
+   */
   const employee = await prisma.employee.findFirst({
-    where: { id, deletedAt: null },
+    where: { id, ...(includeArchived ? {} : { deletedAt: null }) },
     include,
   });
 

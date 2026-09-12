@@ -52,6 +52,15 @@ export default function EmployeesPage() {
   const [search, setSearch] = React.useState("");
   const [departmentId, setDepartmentId] = React.useState<string>("");
   const [status, setStatus] = React.useState<string>("");
+  /*
+   * Archived employees are hidden by default and reachable on purpose.
+   *
+   * Archiving removes someone from this list, and restoring them lives on their
+   * profile — which is only linked from here. Without a way to show them, the
+   * one action that undoes archiving could not be reached at all, and archiving
+   * looked permanent when it never was.
+   */
+  const [showArchived, setShowArchived] = React.useState(false);
   const [page, setPage] = React.useState(1);
 
   const debouncedSearch = useDebounced(search);
@@ -59,7 +68,7 @@ export default function EmployeesPage() {
   // Any filter change invalidates the current page number.
   React.useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, departmentId, status]);
+  }, [debouncedSearch, departmentId, status, showArchived]);
 
   const { data: departments } = useQuery({
     queryKey: ["departments"],
@@ -68,7 +77,7 @@ export default function EmployeesPage() {
   });
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["employees", { debouncedSearch, departmentId, status, page }],
+    queryKey: ["employees", { debouncedSearch, departmentId, status, page, showArchived }],
     queryFn: () =>
       listEmployees({
         page,
@@ -76,6 +85,7 @@ export default function EmployeesPage() {
         search: debouncedSearch || undefined,
         departmentId: departmentId || undefined,
         status: status || undefined,
+        includeArchived: showArchived || undefined,
         sortBy: "employeeCode",
         sortOrder: "asc",
       }),
@@ -173,7 +183,17 @@ export default function EmployeesPage() {
           )}
         </select>
 
-        {(search || departmentId || status) && (
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-ink-2">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(event) => setShowArchived(event.target.checked)}
+            className="size-4 accent-brand-strong"
+          />
+          Show archived
+        </label>
+
+        {(search || departmentId || status || showArchived) && (
           <Button
             variant="ghost"
             size="sm"
@@ -181,6 +201,7 @@ export default function EmployeesPage() {
               setSearch("");
               setDepartmentId("");
               setStatus("");
+              setShowArchived(false);
             }}
           >
             Clear
