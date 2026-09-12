@@ -146,7 +146,15 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (isBootstrapping) return;
     SplashScreen.hideAsync().catch(() => {});
 
-    const inAuthScreen = segments[0] === 'login';
+    /*
+     * Screens reachable without being signed in.
+     *
+     * Forgetting a password is something you do precisely because you cannot
+     * sign in, so the gate has to let it through — listing only 'login' here
+     * bounced anyone who opened it straight back, which looked like the link
+     * doing nothing at all.
+     */
+    const inAuthScreen = segments[0] === 'login' || segments[0] === 'forgot-password';
     const inPasswordScreen = segments[0] === 'change-password';
 
     if (!isAuthenticated && !inAuthScreen) {
@@ -213,6 +221,7 @@ export default function RootLayout() {
                 animation: 'slide_from_right',
               }}>
               <Stack.Screen name="login" options={{ animation: 'fade' }} />
+              <Stack.Screen name="forgot-password" />
               <Stack.Screen name="change-password" />
               <Stack.Screen name="(tabs)" />
               <Stack.Screen
