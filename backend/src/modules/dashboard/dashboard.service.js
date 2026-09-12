@@ -478,9 +478,20 @@ async function getRecentNotices(userId, limit = 5) {
 /* --- Employee dashboard --------------------------------------------------- */
 
 /** Holidays from today onward, for the "upcoming holidays" card. */
+/**
+ * The rest of this calendar year, and no further.
+ *
+ * The holiday calendar runs January to December, so next year's list — often
+ * published early — is not "upcoming" yet. Counting it made the dashboard
+ * disagree with the calendar screen, which shows one year at a time, and put
+ * dates eighteen months away under a heading that means "soon".
+ */
 function upcomingHolidayWhere(officeLocationId) {
+  const from = today();
+  const endOfYear = new Date(Date.UTC(from.getUTCFullYear() + 1, 0, 1));
+
   return {
-    date: { gte: today() },
+    date: { gte: from, lt: endOfYear },
     OR: [{ officeLocationId }, { officeLocationId: null }],
   };
 }
@@ -562,7 +573,15 @@ async function getEmployeeDashboard(userId, employeeId) {
         // Disabled types are hidden here for the same reason as on the leave
         // screen: a balance for leave nobody can apply for is an offer the
         // apply form then refuses.
-        where: { employeeId, year, leaveType: { isActive: true } },
+        /*
+         * The internal type is excluded as well as disabled ones.
+         *
+         * It carries no quota, so its card read "Leave -1" the moment someone
+         * took a day: allocated 0 minus one day used. There is nothing useful
+         * to show there — what an employee can actually take is the paid
+         * balance above it.
+         */
+        where: { employeeId, year, leaveType: { isActive: true, code: { not: 'LV' } } },
         include: {
           leaveType: { select: { id: true, name: true, code: true, colorHex: true } },
         },
