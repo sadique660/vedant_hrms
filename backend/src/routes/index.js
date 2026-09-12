@@ -12,6 +12,7 @@ const leaveRoutes = require('../modules/leave/leave.routes');
 const payrollRoutes = require('../modules/payroll/payroll.routes');
 const noticeRoutes = require('../modules/notice/notice.routes');
 const holidayRoutes = require('../modules/holiday/holiday.routes');
+const celebrationRoutes = require('../modules/celebration/celebration.routes');
 const settingsRoutes = require('../modules/settings/settings.routes');
 const recruitmentRoutes = require('../modules/recruitment/recruitment.routes');
 const departmentRoutes = require('../modules/department/department.routes');
@@ -35,6 +36,7 @@ router.get('/', (_req, res) => {
         'payroll',
         'notices',
         'holidays',
+        'celebrations',
         'dashboard',
         'notifications',
         'reports',
@@ -61,6 +63,7 @@ router.use('/leave', leaveRoutes);
 router.use('/payroll', payrollRoutes);
 router.use('/notices', noticeRoutes);
 router.use('/holidays', holidayRoutes);
+router.use('/celebrations', celebrationRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/recruitment', recruitmentRoutes);
 router.use('/departments', departmentRoutes);

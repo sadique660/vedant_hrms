@@ -225,6 +225,8 @@ enum AuditAction {
 enum WishOccasion {
   BIRTHDAY
   WORK_ANNIVERSARY
+  /// A company-wide celebration created by HR, not derived from a person's dates.
+  COMPANY
 }
 
 enum SettingValueType {
@@ -257,24 +259,25 @@ model User {
   resetToken         String?   @unique @db.VarChar(255)
   resetTokenExpires  DateTime?
 
-  employeeId String? @unique @db.Uuid
+  employeeId String?   @unique @db.Uuid
   employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
 
-  refreshTokens   RefreshToken[]
-  auditLogs       AuditLog[]
-  deviceLogs      DeviceLog[]
-  notifications   Notification[]
-  createdNotices  Notice[]         @relation("NoticeCreatedBy")
-  noticeReads     NoticeRead[]
-  sentWishes      BirthdayWish[]   @relation("WishSender")
-  reviewedLeaves  LeaveRequest[]   @relation("LeaveReviewer")
-  approvedRuns    PayrollRun[]     @relation("PayrollApprover")
-  createdRuns     PayrollRun[]     @relation("PayrollCreator")
-  regularizations AttendanceRegularization[] @relation("RegularizationReviewer")
-  updatedSettings Setting[]        @relation("SettingUpdatedBy")
-  createdJobs          JobPosting[]     @relation("JobCreatedBy")
-  reviewedApplications JobApplication[] @relation("ApplicationReviewer")
-  scheduledInterviews  Interview[]      @relation("InterviewScheduler")
+  refreshTokens        RefreshToken[]
+  auditLogs            AuditLog[]
+  deviceLogs           DeviceLog[]
+  notifications        Notification[]
+  createdNotices       Notice[]                   @relation("NoticeCreatedBy")
+  noticeReads          NoticeRead[]
+  sentWishes           BirthdayWish[]             @relation("WishSender")
+  celebrations         Celebration[]              @relation("CelebrationAuthor")
+  reviewedLeaves       LeaveRequest[]             @relation("LeaveReviewer")
+  approvedRuns         PayrollRun[]               @relation("PayrollApprover")
+  createdRuns          PayrollRun[]               @relation("PayrollCreator")
+  regularizations      AttendanceRegularization[] @relation("RegularizationReviewer")
+  updatedSettings      Setting[]                  @relation("SettingUpdatedBy")
+  createdJobs          JobPosting[]               @relation("JobCreatedBy")
+  reviewedApplications JobApplication[]           @relation("ApplicationReviewer")
+  scheduledInterviews  Interview[]                @relation("InterviewScheduler")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -284,19 +287,19 @@ model User {
 }
 
 model RefreshToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// SHA-256 of the raw token. The raw value is never stored.
-  tokenHash String    @unique @db.VarChar(128)
-  expiresAt DateTime
-  revokedAt DateTime?
+  tokenHash    String    @unique @db.VarChar(128)
+  expiresAt    DateTime
+  revokedAt    DateTime?
   /// Set when this token was rotated, pointing at its replacement. Enables
   /// reuse-detection: a request with an already-rotated token kills the family.
-  replacedById String? @db.Uuid
-  userAgent String?   @db.VarChar(512)
-  ipAddress String?   @db.VarChar(64)
-  createdAt DateTime  @default(now())
+  replacedById String?   @db.Uuid
+  userAgent    String?   @db.VarChar(512)
+  ipAddress    String?   @db.VarChar(64)
+  createdAt    DateTime  @default(now())
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
@@ -371,17 +374,17 @@ model OfficeLocation {
   radiusMeters Int     @default(200)
 
   /// Local shift window, stored as "HH:mm" in the office timezone.
-  shiftStart   String  @default("09:30") @db.VarChar(5)
-  shiftEnd     String  @default("18:30") @db.VarChar(5)
+  shiftStart     String @default("09:30") @db.VarChar(5)
+  shiftEnd       String @default("18:30") @db.VarChar(5)
   /// Minutes past shiftStart before a check-in is marked LATE.
-  graceMinutes Int     @default(15)
+  graceMinutes   Int    @default(15)
   /// Minimum worked minutes to count a full day.
-  fullDayMinutes Int   @default(480)
+  fullDayMinutes Int    @default(480)
   /// Minimum worked minutes to count a half day.
-  halfDayMinutes Int   @default(240)
-  timezone     String  @default("Asia/Kolkata") @db.VarChar(64)
+  halfDayMinutes Int    @default(240)
+  timezone       String @default("Asia/Kolkata") @db.VarChar(64)
   /// 0 = Sunday .. 6 = Saturday
-  weekOffDays  Int[]   @default([0])
+  weekOffDays    Int[]  @default([0])
 
   isActive Boolean @default(true)
 
@@ -407,19 +410,19 @@ model Employee {
   employeeCode String @unique @db.VarChar(32)
 
   // -- Personal ------------------------------------------------------------
-  firstName     String         @db.VarChar(80)
-  middleName    String?        @db.VarChar(80)
-  lastName      String         @db.VarChar(80)
-  personalEmail String?        @db.VarChar(191)
-  workEmail     String         @unique @db.VarChar(191)
-  phone         String?        @db.VarChar(24)
-  alternatePhone String?       @db.VarChar(24)
-  dateOfBirth   DateTime?      @db.Date
-  gender        Gender?
-  maritalStatus MaritalStatus?
-  bloodGroup    BloodGroup?
-  nationality   String?        @db.VarChar(80)
-  photoUrl      String?        @db.VarChar(512)
+  firstName      String         @db.VarChar(80)
+  middleName     String?        @db.VarChar(80)
+  lastName       String         @db.VarChar(80)
+  personalEmail  String?        @db.VarChar(191)
+  workEmail      String         @unique @db.VarChar(191)
+  phone          String?        @db.VarChar(24)
+  alternatePhone String?        @db.VarChar(24)
+  dateOfBirth    DateTime?      @db.Date
+  gender         Gender?
+  maritalStatus  MaritalStatus?
+  bloodGroup     BloodGroup?
+  nationality    String?        @db.VarChar(80)
+  photoUrl       String?        @db.VarChar(512)
 
   // -- Government IDs (store masked/encrypted at the app layer) -------------
   panNumber     String? @db.VarChar(20)
@@ -443,16 +446,16 @@ model Employee {
   permanentPostalCode   String? @db.VarChar(20)
 
   // -- Official ------------------------------------------------------------
-  dateOfJoining  DateTime       @db.Date
-  confirmationDate DateTime?    @db.Date
-  probationMonths Int           @default(6)
-  employmentType EmploymentType @default(FULL_TIME)
+  dateOfJoining    DateTime       @db.Date
+  confirmationDate DateTime?      @db.Date
+  probationMonths  Int            @default(6)
+  employmentType   EmploymentType @default(FULL_TIME)
   /// Decides how this person's attendance punch is validated. See WorkMode.
-  workMode       WorkMode       @default(OFFICE)
-  status         EmployeeStatus @default(ACTIVE)
-  resignationDate DateTime?     @db.Date
-  lastWorkingDay  DateTime?     @db.Date
-  exitReason      String?       @db.Text
+  workMode         WorkMode       @default(OFFICE)
+  status           EmployeeStatus @default(ACTIVE)
+  resignationDate  DateTime?      @db.Date
+  lastWorkingDay   DateTime?      @db.Date
+  exitReason       String?        @db.Text
 
   departmentId String?     @db.Uuid
   department   Department? @relation("EmployeeDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
@@ -481,12 +484,12 @@ model Employee {
   payslips          Payslip[]
   gpsLogs           GpsLog[]
   locationPings     LocationPing[]
-  receivedWishes    BirthdayWish[]   @relation("WishRecipient")
+  receivedWishes    BirthdayWish[]             @relation("WishRecipient")
   targetedNotices   NoticeRecipient[]
   jobApplication    JobApplication?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   @@index([status, deletedAt])
@@ -524,18 +527,18 @@ model EmployeeDocument {
   employeeId String   @db.Uuid
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
-  type       DocumentType
-  title      String       @db.VarChar(180)
-  fileUrl    String       @db.VarChar(512)
-  fileName   String?      @db.VarChar(255)
-  mimeType   String?      @db.VarChar(120)
-  fileSize   Int?
-  documentNumber String?  @db.VarChar(80)
-  issueDate  DateTime?    @db.Date
-  expiryDate DateTime?    @db.Date
-  isVerified Boolean      @default(false)
-  verifiedAt DateTime?
-  notes      String?      @db.Text
+  type           DocumentType
+  title          String       @db.VarChar(180)
+  fileUrl        String       @db.VarChar(512)
+  fileName       String?      @db.VarChar(255)
+  mimeType       String?      @db.VarChar(120)
+  fileSize       Int?
+  documentNumber String?      @db.VarChar(80)
+  issueDate      DateTime?    @db.Date
+  expiryDate     DateTime?    @db.Date
+  isVerified     Boolean      @default(false)
+  verifiedAt     DateTime?
+  notes          String?      @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -550,13 +553,13 @@ model Education {
   employeeId String   @db.Uuid
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
-  degree        String  @db.VarChar(160)
+  degree         String  @db.VarChar(160)
   specialization String? @db.VarChar(160)
-  institution   String  @db.VarChar(200)
-  board         String? @db.VarChar(160)
-  startYear     Int?
-  endYear       Int?
-  gradeOrCgpa   String? @db.VarChar(40)
+  institution    String  @db.VarChar(200)
+  board          String? @db.VarChar(160)
+  startYear      Int?
+  endYear        Int?
+  gradeOrCgpa    String? @db.VarChar(40)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -591,13 +594,13 @@ model EmergencyContact {
   employeeId String   @db.Uuid
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
-  name         String  @db.VarChar(160)
-  relationship String  @db.VarChar(80)
-  phone        String  @db.VarChar(24)
+  name           String  @db.VarChar(160)
+  relationship   String  @db.VarChar(80)
+  phone          String  @db.VarChar(24)
   alternatePhone String? @db.VarChar(24)
-  email        String? @db.VarChar(191)
-  address      String? @db.Text
-  isPrimary    Boolean @default(false)
+  email          String? @db.VarChar(191)
+  address        String? @db.Text
+  isPrimary      Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -623,15 +626,15 @@ model SalaryComponent {
   /// Default flat amount when calculationType is FIXED.
   defaultAmount   Decimal?              @db.Decimal(14, 2)
 
-  isTaxable      Boolean @default(true)
+  isTaxable    Boolean @default(true)
   /// Counts toward gross pay (false for employer-side contributions).
-  affectsGross   Boolean @default(true)
+  affectsGross Boolean @default(true)
   /// Scaled down when the employee is absent for part of the month.
-  isProrated     Boolean @default(true)
-  isStatutory    Boolean @default(false)
-  displayOrder   Int     @default(0)
-  isActive       Boolean @default(true)
-  description    String? @db.Text
+  isProrated   Boolean @default(true)
+  isStatutory  Boolean @default(false)
+  displayOrder Int     @default(0)
+  isActive     Boolean @default(true)
+  description  String? @db.Text
 
   structureItems SalaryStructureItem[]
   payslipItems   PayslipItem[]
@@ -710,20 +713,20 @@ model Attendance {
   checkInAt  DateTime?
   checkOutAt DateTime?
 
-  status AttendanceStatus @default(ABSENT)
-  source AttendanceSource @default(MOBILE_GPS)
+  status   AttendanceStatus @default(ABSENT)
+  source   AttendanceSource @default(MOBILE_GPS)
   /// The work mode that APPLIED on this date, copied from the employee at
   /// punch time. Snapshotted deliberately: moving someone from Sales to Admin
   /// must not silently rewrite last year's field punches as office punches.
-  workMode WorkMode @default(OFFICE)
+  workMode WorkMode         @default(OFFICE)
 
   /// Total minutes between check-in and check-out.
-  workedMinutes   Int @default(0)
+  workedMinutes   Int     @default(0)
   /// Minutes past shift start, 0 when on time.
-  lateByMinutes   Int @default(0)
+  lateByMinutes   Int     @default(0)
   /// Minutes short of shift end, 0 when full.
-  earlyByMinutes  Int @default(0)
-  overtimeMinutes Int @default(0)
+  earlyByMinutes  Int     @default(0)
+  overtimeMinutes Int     @default(0)
   /// 1.0 = full day, 0.5 = half day, 0 = absent. Drives payroll proration.
   payableDayValue Decimal @default(0) @db.Decimal(3, 2)
 
@@ -752,26 +755,26 @@ model AttendanceLocation {
   attendanceId String     @db.Uuid
   attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
 
-  punchType PunchType
+  punchType  PunchType
   capturedAt DateTime  @default(now())
 
-  latitude  Decimal @db.Decimal(10, 7)
-  longitude Decimal @db.Decimal(10, 7)
+  latitude         Decimal  @db.Decimal(10, 7)
+  longitude        Decimal  @db.Decimal(10, 7)
   /// GPS horizontal accuracy in metres, as reported by the device.
-  accuracy  Decimal? @db.Decimal(8, 2)
+  accuracy         Decimal? @db.Decimal(8, 2)
   /// Computed distance from the assigned office centre, in metres.
-  distanceMeters Decimal? @db.Decimal(10, 2)
-  isWithinGeofence Boolean @default(false)
-  address   String? @db.Text
+  distanceMeters   Decimal? @db.Decimal(10, 2)
+  isWithinGeofence Boolean  @default(false)
+  address          String?  @db.Text
 
   selfieUrl String? @db.VarChar(512)
 
-  deviceId    String? @db.VarChar(191)
-  deviceModel String? @db.VarChar(160)
-  osVersion   String? @db.VarChar(80)
-  appVersion  String? @db.VarChar(40)
-  ipAddress   String? @db.VarChar(64)
-  userAgent   String? @db.VarChar(512)
+  deviceId       String? @db.VarChar(191)
+  deviceModel    String? @db.VarChar(160)
+  osVersion      String? @db.VarChar(80)
+  appVersion     String? @db.VarChar(40)
+  ipAddress      String? @db.VarChar(64)
+  userAgent      String? @db.VarChar(512)
   /// True when the device reported a mock-location provider.
   isMockLocation Boolean @default(false)
 
@@ -793,11 +796,11 @@ model AttendanceRegularization {
   requestedStatus   AttendanceStatus?
   reason            String            @db.Text
 
-  status      LeaveStatus @default(PENDING)
-  reviewerId  String?     @db.Uuid
-  reviewer    User?       @relation("RegularizationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
-  reviewedAt  DateTime?
-  reviewNote  String?     @db.Text
+  status     LeaveStatus @default(PENDING)
+  reviewerId String?     @db.Uuid
+  reviewer   User?       @relation("RegularizationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewedAt DateTime?
+  reviewNote String?     @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -813,15 +816,15 @@ model GpsLog {
   employeeId String   @db.Uuid
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
-  latitude  Decimal? @db.Decimal(10, 7)
-  longitude Decimal? @db.Decimal(10, 7)
-  accuracy  Decimal? @db.Decimal(8, 2)
+  latitude       Decimal? @db.Decimal(10, 7)
+  longitude      Decimal? @db.Decimal(10, 7)
+  accuracy       Decimal? @db.Decimal(8, 2)
   distanceMeters Decimal? @db.Decimal(10, 2)
 
-  punchType PunchType?
+  punchType       PunchType?
   /// False when the punch was refused; rejectionReason explains why.
-  wasAccepted     Boolean @default(false)
-  rejectionReason String? @db.VarChar(255)
+  wasAccepted     Boolean    @default(false)
+  rejectionReason String?    @db.VarChar(255)
 
   deviceId  String? @db.VarChar(191)
   ipAddress String? @db.VarChar(64)
@@ -852,14 +855,14 @@ model LocationPing {
   attendanceId String     @db.Uuid
   attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
 
-  latitude  Decimal  @db.Decimal(10, 7)
-  longitude Decimal  @db.Decimal(10, 7)
+  latitude       Decimal  @db.Decimal(10, 7)
+  longitude      Decimal  @db.Decimal(10, 7)
   /// GPS horizontal accuracy in metres, as reported by the device.
-  accuracy  Decimal? @db.Decimal(8, 2)
+  accuracy       Decimal? @db.Decimal(8, 2)
   /// Ground speed in metres per second, when the device offers it.
-  speed     Decimal? @db.Decimal(8, 2)
+  speed          Decimal? @db.Decimal(8, 2)
   /// Direction of travel in degrees from north.
-  heading   Decimal? @db.Decimal(6, 2)
+  heading        Decimal? @db.Decimal(6, 2)
   /// Remaining charge, 0-100. Lets HR tell "stopped moving" from "phone died".
   batteryPercent Int?
 
@@ -922,8 +925,8 @@ model DeviceLog {
   ipAddress   String? @db.VarChar(64)
   userAgent   String? @db.VarChar(512)
 
-  isTrusted Boolean  @default(false)
-  isBlocked Boolean  @default(false)
+  isTrusted   Boolean  @default(false)
+  isBlocked   Boolean  @default(false)
   firstSeenAt DateTime @default(now())
   lastSeenAt  DateTime @default(now())
   loginCount  Int      @default(1)
@@ -946,26 +949,26 @@ model LeaveType {
   annualQuota Decimal          @default(0) @db.Decimal(6, 2)
   accrualType LeaveAccrualType @default(YEARLY)
 
-  isPaid           Boolean @default(true)
+  isPaid             Boolean @default(true)
   /// Unused balance rolls into the next year, capped at maxCarryForward.
-  allowCarryForward Boolean @default(false)
-  maxCarryForward  Decimal @default(0) @db.Decimal(6, 2)
-  allowHalfDay     Boolean @default(true)
+  allowCarryForward  Boolean @default(false)
+  maxCarryForward    Decimal @default(0) @db.Decimal(6, 2)
+  allowHalfDay       Boolean @default(true)
   /// Balance may go negative up to this many days.
   maxNegativeBalance Decimal @default(0) @db.Decimal(6, 2)
   /// Minimum days of notice before the leave start date.
-  minNoticeDays    Int     @default(0)
+  minNoticeDays      Int     @default(0)
   maxConsecutiveDays Int?
-  requiresDocument Boolean @default(false)
+  requiresDocument   Boolean @default(false)
   /// Restrict to a gender (maternity/paternity). Null = everyone.
-  applicableGender Gender?
+  applicableGender   Gender?
   /// Months of service before the type becomes available.
-  minServiceMonths Int     @default(0)
+  minServiceMonths   Int     @default(0)
   /// Excludes weekends/holidays from the day count when true.
-  excludeHolidays  Boolean @default(true)
+  excludeHolidays    Boolean @default(true)
 
-  colorHex  String? @db.VarChar(9)
-  isActive  Boolean @default(true)
+  colorHex    String? @db.VarChar(9)
+  isActive    Boolean @default(true)
   description String? @db.Text
 
   requests LeaveRequest[]
@@ -991,9 +994,9 @@ model LeaveRequest {
   /// Working days consumed, after excluding holidays/week-offs. 0.5 for half day.
   totalDays Decimal      @db.Decimal(5, 2)
 
-  reason        String  @db.Text
+  reason             String  @db.Text
   contactDuringLeave String? @db.VarChar(24)
-  attachmentUrl String? @db.VarChar(512)
+  attachmentUrl      String? @db.VarChar(512)
 
   status     LeaveStatus @default(PENDING)
   reviewerId String?     @db.Uuid
@@ -1001,8 +1004,8 @@ model LeaveRequest {
   reviewedAt DateTime?
   reviewNote String?     @db.Text
 
-  cancelledAt     DateTime?
-  cancelReason    String?   @db.Text
+  cancelledAt      DateTime?
+  cancelReason     String?   @db.Text
   /// Set once the approved leave has been debited from the balance, so
   /// approve/cancel cycles can't double-debit.
   balanceAppliedAt DateTime?
@@ -1028,14 +1031,14 @@ model LeaveBalance {
   year Int
 
   /// Credited this year (excluding carry-forward).
-  allocated     Decimal @default(0) @db.Decimal(6, 2)
+  allocated      Decimal @default(0) @db.Decimal(6, 2)
   carriedForward Decimal @default(0) @db.Decimal(6, 2)
   /// Debited by approved leave.
-  used          Decimal @default(0) @db.Decimal(6, 2)
+  used           Decimal @default(0) @db.Decimal(6, 2)
   /// Held by PENDING requests, so an employee can't over-commit.
-  pending       Decimal @default(0) @db.Decimal(6, 2)
-  encashed      Decimal @default(0) @db.Decimal(6, 2)
-  lapsed        Decimal @default(0) @db.Decimal(6, 2)
+  pending        Decimal @default(0) @db.Decimal(6, 2)
+  encashed       Decimal @default(0) @db.Decimal(6, 2)
+  lapsed         Decimal @default(0) @db.Decimal(6, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1063,10 +1066,10 @@ model PayrollRun {
 
   status PayrollRunStatus @default(DRAFT)
 
-  totalEmployees   Int     @default(0)
-  totalGross       Decimal @default(0) @db.Decimal(16, 2)
-  totalDeductions  Decimal @default(0) @db.Decimal(16, 2)
-  totalNetPay      Decimal @default(0) @db.Decimal(16, 2)
+  totalEmployees    Int     @default(0)
+  totalGross        Decimal @default(0) @db.Decimal(16, 2)
+  totalDeductions   Decimal @default(0) @db.Decimal(16, 2)
+  totalNetPay       Decimal @default(0) @db.Decimal(16, 2)
   totalEmployerCost Decimal @default(0) @db.Decimal(16, 2)
 
   notes String? @db.Text
@@ -1099,16 +1102,16 @@ model Payslip {
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   // -- Attendance inputs ---------------------------------------------------
-  totalDays    Decimal @db.Decimal(5, 2)
-  payableDays  Decimal @db.Decimal(5, 2)
-  presentDays  Decimal @default(0) @db.Decimal(5, 2)
-  paidLeaveDays Decimal @default(0) @db.Decimal(5, 2)
+  totalDays       Decimal @db.Decimal(5, 2)
+  payableDays     Decimal @db.Decimal(5, 2)
+  presentDays     Decimal @default(0) @db.Decimal(5, 2)
+  paidLeaveDays   Decimal @default(0) @db.Decimal(5, 2)
   unpaidLeaveDays Decimal @default(0) @db.Decimal(5, 2)
-  absentDays   Decimal @default(0) @db.Decimal(5, 2)
-  weekOffDays  Decimal @default(0) @db.Decimal(5, 2)
-  holidayDays  Decimal @default(0) @db.Decimal(5, 2)
-  lateCount    Int     @default(0)
-  overtimeHours Decimal @default(0) @db.Decimal(7, 2)
+  absentDays      Decimal @default(0) @db.Decimal(5, 2)
+  weekOffDays     Decimal @default(0) @db.Decimal(5, 2)
+  holidayDays     Decimal @default(0) @db.Decimal(5, 2)
+  lateCount       Int     @default(0)
+  overtimeHours   Decimal @default(0) @db.Decimal(7, 2)
 
   // -- Money ---------------------------------------------------------------
   grossEarnings Decimal @default(0) @db.Decimal(14, 2)
@@ -1117,23 +1120,23 @@ model Payslip {
   bonus         Decimal @default(0) @db.Decimal(14, 2)
   arrears       Decimal @default(0) @db.Decimal(14, 2)
 
-  lossOfPayAmount  Decimal @default(0) @db.Decimal(14, 2)
-  lateDeduction    Decimal @default(0) @db.Decimal(14, 2)
-  pfEmployee       Decimal @default(0) @db.Decimal(14, 2)
-  pfEmployer       Decimal @default(0) @db.Decimal(14, 2)
-  esiEmployee      Decimal @default(0) @db.Decimal(14, 2)
-  esiEmployer      Decimal @default(0) @db.Decimal(14, 2)
-  professionalTax  Decimal @default(0) @db.Decimal(14, 2)
-  tds              Decimal @default(0) @db.Decimal(14, 2)
-  otherDeductions  Decimal @default(0) @db.Decimal(14, 2)
-  totalDeductions  Decimal @default(0) @db.Decimal(14, 2)
+  lossOfPayAmount Decimal @default(0) @db.Decimal(14, 2)
+  lateDeduction   Decimal @default(0) @db.Decimal(14, 2)
+  pfEmployee      Decimal @default(0) @db.Decimal(14, 2)
+  pfEmployer      Decimal @default(0) @db.Decimal(14, 2)
+  esiEmployee     Decimal @default(0) @db.Decimal(14, 2)
+  esiEmployer     Decimal @default(0) @db.Decimal(14, 2)
+  professionalTax Decimal @default(0) @db.Decimal(14, 2)
+  tds             Decimal @default(0) @db.Decimal(14, 2)
+  otherDeductions Decimal @default(0) @db.Decimal(14, 2)
+  totalDeductions Decimal @default(0) @db.Decimal(14, 2)
 
   netPay Decimal @default(0) @db.Decimal(14, 2)
 
-  status    PayslipStatus @default(DRAFT)
-  payslipNumber String?   @unique @db.VarChar(48)
-  pdfUrl    String?       @db.VarChar(512)
-  remarks   String?       @db.Text
+  status        PayslipStatus @default(DRAFT)
+  payslipNumber String?       @unique @db.VarChar(48)
+  pdfUrl        String?       @db.VarChar(512)
+  remarks       String?       @db.Text
 
   /// Bank details snapshotted at generation time, so a later account change
   /// doesn't rewrite historical payslips.
@@ -1204,9 +1207,9 @@ model Holiday {
 }
 
 model Notice {
-  id      String @id @default(uuid()) @db.Uuid
-  title   String @db.VarChar(220)
-  content String @db.Text
+  id      String  @id @default(uuid()) @db.Uuid
+  title   String  @db.VarChar(220)
+  content String  @db.Text
   summary String? @db.VarChar(500)
 
   audience NoticeAudience @default(EVERYONE)
@@ -1267,22 +1270,62 @@ model NoticeRead {
 model BirthdayWish {
   id String @id @default(uuid()) @db.Uuid
 
-  recipientId String   @db.Uuid
-  recipient   Employee @relation("WishRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  /// Null for a company celebration, which is addressed to everyone.
+  recipientId String?   @db.Uuid
+  recipient   Employee? @relation("WishRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  /// Set instead of recipientId when the wish is on a company celebration.
+  celebrationId String?      @db.Uuid
+  celebration   Celebration? @relation(fields: [celebrationId], references: [id], onDelete: Cascade)
 
   senderId String? @db.Uuid
   sender   User?   @relation("WishSender", fields: [senderId], references: [id], onDelete: SetNull)
 
   occasion WishOccasion @default(BIRTHDAY)
   message  String?      @db.Text
+  /// A greeting picked from a fixed set, kept apart from the message so it can
+  /// be rendered as a stamp rather than parsed out of free text.
+  emoji    String?      @db.VarChar(16)
   /// The occasion year, so the cron can't double-send in the same year.
   year     Int
 
   createdAt DateTime @default(now())
 
   @@unique([recipientId, senderId, occasion, year])
+  @@unique([celebrationId, senderId, year])
   @@index([recipientId, year])
+  @@index([celebrationId, year])
   @@map("birthday_wishes")
+}
+
+/// A celebration HR declares, such as the organisation's annual day.
+///
+/// Birthdays and work anniversaries are derived from an employee's own dates
+/// and need no row; these have no such source, so they are stored.
+model Celebration {
+  id    String   @id @default(uuid()) @db.Uuid
+  title String   @db.VarChar(160)
+  /// The day it falls on. For a recurring one only the month and day matter.
+  date  DateTime @db.Date
+
+  description String? @db.Text
+  /// Shown on the card, so a celebration reads as itself at a glance.
+  emoji       String? @db.VarChar(16)
+
+  /// Comes round every year on the same month and day.
+  isRecurring Boolean @default(true)
+  isActive    Boolean @default(true)
+
+  createdById String? @db.Uuid
+  createdBy   User?   @relation("CelebrationAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  wishes BirthdayWish[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@map("celebrations")
 }
 
 model Notification {
@@ -1293,10 +1336,10 @@ model Notification {
   type    NotificationType
   channel NotificationChannel @default(IN_APP)
 
-  title   String  @db.VarChar(220)
-  message String  @db.Text
+  title      String  @db.VarChar(220)
+  message    String  @db.Text
   /// Deep-link into the app, e.g. "/leave/9f3c...".
-  actionUrl String? @db.VarChar(512)
+  actionUrl  String? @db.VarChar(512)
   /// Loose pointer to the subject row; no FK because it spans many tables.
   entityType String? @db.VarChar(60)
   entityId   String? @db.Uuid
@@ -1304,9 +1347,9 @@ model Notification {
   isRead Boolean   @default(false)
   readAt DateTime?
 
-  isSent Boolean   @default(false)
-  sentAt DateTime?
-  failureReason String? @db.Text
+  isSent        Boolean   @default(false)
+  sentAt        DateTime?
+  failureReason String?   @db.Text
 
   createdAt DateTime @default(now())
 
@@ -1320,18 +1363,18 @@ model Notification {
 // ---------------------------------------------------------------------------
 
 model Setting {
-  id    String @id @default(uuid()) @db.Uuid
-  key   String @unique @db.VarChar(120)
-  value String @db.Text
+  id        String           @id @default(uuid()) @db.Uuid
+  key       String           @unique @db.VarChar(120)
+  value     String           @db.Text
   valueType SettingValueType @default(STRING)
 
   /// Grouping for the settings UI: "company", "attendance", "payroll", ...
-  category String  @db.VarChar(60)
-  label    String  @db.VarChar(180)
+  category    String  @db.VarChar(60)
+  label       String  @db.VarChar(180)
   description String? @db.Text
   /// Readable by non-admin users (e.g. company name); secrets stay false.
-  isPublic Boolean @default(false)
-  isEditable Boolean @default(true)
+  isPublic    Boolean @default(false)
+  isEditable  Boolean @default(true)
 
   updatedById String? @db.Uuid
   updatedBy   User?   @relation("SettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
@@ -1346,17 +1389,17 @@ model Setting {
 model AuditLog {
   id String @id @default(uuid()) @db.Uuid
 
-  userId String? @db.Uuid
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId     String? @db.Uuid
+  user       User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// Denormalised so the log survives user deletion.
   actorEmail String? @db.VarChar(191)
   actorRole  Role?
 
-  action     AuditAction
-  entityType String  @db.VarChar(60)
-  entityId   String? @db.VarChar(64)
+  action      AuditAction
+  entityType  String      @db.VarChar(60)
+  entityId    String?     @db.VarChar(64)
   /// Short human-readable summary, e.g. "Approved leave for Jordan Lee".
-  description String? @db.Text
+  description String?     @db.Text
 
   /// Field-level before/after snapshots. Sensitive fields are redacted by the
   /// audit middleware before they land here.
@@ -1481,10 +1524,10 @@ model JobApplication {
   /// Reference the candidate can quote, e.g. "APP-2026-0031".
   applicationCode String @unique @db.VarChar(32)
 
-  firstName String  @db.VarChar(80)
-  lastName  String  @db.VarChar(80)
-  email     String  @db.VarChar(191)
-  phone     String  @db.VarChar(24)
+  firstName String @db.VarChar(80)
+  lastName  String @db.VarChar(80)
+  email     String @db.VarChar(191)
+  phone     String @db.VarChar(24)
 
   /// Link to the CV. There is no upload endpoint yet — see the README.
   resumeUrl    String? @db.VarChar(512)
@@ -1536,7 +1579,7 @@ model Interview {
   application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   /// 1 = first round, 2 = second, and so on.
-  round Int @default(1)
+  round Int     @default(1)
   title String? @db.VarChar(160)
 
   scheduledAt     DateTime
