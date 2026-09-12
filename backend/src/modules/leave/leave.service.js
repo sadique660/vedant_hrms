@@ -375,13 +375,29 @@ function paidLeaveCycle(when, startMonth) {
 }
 
 /** Paid days earned by the end of `when`'s month, for someone who joined then. */
-function accruedBy(when, cycleStart, joinedOn, perMonth) {
-  const joinedMonth = joinedOn
-    ? new Date(Date.UTC(joinedOn.getUTCFullYear(), joinedOn.getUTCMonth(), 1))
+function accruedBy(when, cycleStart, employee, perMonth) {
+  const monthStart = (date) =>
+    date ? new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)) : null;
+
+  /*
+   * Accrual starts the month an employee is BOTH employed and on this system.
+   *
+   * Joining date alone is wrong for anyone added to HRMS after they started:
+   * their earlier leave was already handled off-system, so counting from their
+   * joining date would hand a five-year veteran a year of back-dated days the
+   * moment they were entered. Record creation alone is wrong the other way, for
+   * someone entered before their first day. The later of the two is right in
+   * both directions, and for a normal new hire the two are the same month.
+   */
+  const candidates = [monthStart(employee?.createdAt), monthStart(employee?.dateOfJoining)]
+    .filter(Boolean);
+
+  const startedOn = candidates.length
+    ? candidates.reduce((latest, date) => (date > latest ? date : latest))
     : cycleStart;
 
-  // Nobody accrues for months before they joined, or before the cycle opened.
-  const from = joinedMonth > cycleStart ? joinedMonth : cycleStart;
+  // Nor does anyone accrue for months before the cycle opened.
+  const from = startedOn > cycleStart ? startedOn : cycleStart;
   const months = monthIndex(when) - monthIndex(from) + 1;
   return months > 0 ? months * perMonth : 0;
 }
@@ -423,7 +439,7 @@ async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
 
   const employee = await tx.employee.findUnique({
     where: { id: employeeId },
-    select: { dateOfJoining: true },
+    select: { dateOfJoining: true, createdAt: true },
   });
 
   const paid = new Set();
@@ -452,7 +468,7 @@ async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
     }
 
     const spent = spentByCycle.get(key);
-    if (spent < accruedBy(date, cycle.start, employee?.dateOfJoining, perMonth)) {
+    if (spent < accruedBy(date, cycle.start, employee, perMonth)) {
       paid.add(date.getTime());
       spentByCycle.set(key, spent + 1);
     }
@@ -478,11 +494,11 @@ async function getPaidLeaveAllowance(employeeId, when = new Date(), client = pri
 
   const employee = await client.employee.findUnique({
     where: { id: employeeId },
-    select: { dateOfJoining: true },
+    select: { dateOfJoining: true, createdAt: true },
   });
 
   const accrued = perMonth > 0
-    ? accruedBy(when, cycle.start, employee?.dateOfJoining, perMonth)
+    ? accruedBy(when, cycle.start, employee, perMonth)
     : 0;
 
   const already = await client.attendance.aggregate({
