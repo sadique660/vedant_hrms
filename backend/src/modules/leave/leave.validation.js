@@ -8,7 +8,12 @@ const DAY_PARTS = ['FULL_DAY', 'FIRST_HALF', 'SECOND_HALF'];
 
 const applySchema = z
   .object({
-    leaveTypeId: uuid,
+    /*
+     * Optional: an employee asks for days off, not for a category. One is still
+     * accepted so an older app keeps working, and the server fills in the
+     * single internal type when it is absent.
+     */
+    leaveTypeId: optional(uuid),
     startDate: dateOnly,
     endDate: dateOnly,
     dayPart: z.enum(DAY_PARTS).optional().default('FULL_DAY'),

@@ -58,19 +58,19 @@ export default function ApplyLeaveScreen() {
     queryKey: ['leave', 'preview', leaveTypeId, iso(startDate), iso(endDate), dayPart],
     queryFn: () =>
       previewLeave({
-        leaveTypeId,
+        leaveTypeId: leaveTypeId || undefined,
         startDate: iso(startDate),
         endDate: iso(endDate),
         dayPart,
       }),
-    enabled: Boolean(leaveTypeId) && endDate >= startDate,
+    enabled: endDate >= startDate,
     retry: false,
   });
 
   const submit = useMutation({
     mutationFn: () =>
       applyLeave({
-        leaveTypeId,
+        leaveTypeId: leaveTypeId || undefined,
         startDate: iso(startDate),
         endDate: iso(endDate),
         dayPart,
@@ -101,23 +101,23 @@ export default function ApplyLeaveScreen() {
     }
   };
 
-  const noTypes = (types.data ?? []).length === 0;
-  const canSubmit = Boolean(leaveTypeId) && reason.trim().length >= 5 && !submit.isPending;
-
   /*
-   * Why the button is dead, in the button's own words.
+   * No types enabled is a configuration, not a fault.
    *
-   * This used to say "Reason must be at least 5 characters" no matter what was
-   * wrong, so an employee with a perfectly good reason and no selectable leave
-   * type was told to fix the one field that was already correct.
+   * An organisation that runs no leave scheme leaves them all off: an employee
+   * simply asks for days off, and the monthly paid allowance decides which are
+   * paid. One that does run a scheme enables its types and the picker returns.
+   * So this screen adapts rather than refusing.
    */
-  const blocker = noTypes
-    ? 'No leave types are available to apply for. Ask HR to enable one.'
-    : !leaveTypeId
-      ? 'Choose a leave type.'
-      : reason.trim().length < 5
-        ? 'Reason must be at least 5 characters.'
-        : null;
+  const noTypes = (types.data ?? []).length === 0;
+  const canSubmit = (noTypes || Boolean(leaveTypeId)) && reason.trim().length >= 5 && !submit.isPending;
+
+  /* Why the button is dead, in the button's own words. */
+  const blocker = !noTypes && !leaveTypeId
+    ? 'Choose a leave type.'
+    : reason.trim().length < 5
+      ? 'Reason must be at least 5 characters.'
+      : null;
   const selectedType = types.data?.find((t) => t.id === leaveTypeId);
 
   return (
@@ -130,9 +130,11 @@ export default function ApplyLeaveScreen() {
         </View>
       ) : (
         <KeyboardAwareScrollView contentContainerStyle={styles.body}>
-          <Text style={styles.label}>Leave type</Text>
-          <View style={styles.chipWrap}>
-            {(types.data ?? []).map((t) => {
+          {!noTypes ? (
+            <>
+              <Text style={styles.label}>Leave type</Text>
+              <View style={styles.chipWrap}>
+          {(types.data ?? []).map((t) => {
               const active = t.id === leaveTypeId;
               return (
                 <Pressable
@@ -143,18 +145,11 @@ export default function ApplyLeaveScreen() {
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.name}</Text>
                 </Pressable>
               );
-            })}
-          </View>
-
-          {noTypes ? (
-            <View style={styles.warnBox}>
-              <Ionicons name="alert-circle-outline" size={16} color={colors.warningInk} />
-              <Text style={styles.warnText}>
-                Leave is closed at the moment — no leave types are enabled. Contact HR if you
-                need to apply.
-              </Text>
-            </View>
+          })}
+              </View>
+            </>
           ) : null}
+
 
           {selectedType && !selectedType.isPaid ? (
             <View style={styles.warnBox}>

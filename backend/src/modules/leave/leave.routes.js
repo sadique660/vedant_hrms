@@ -39,7 +39,17 @@ router.get(
       ? {}
       : { isActive: true };
 
-    const types = await prisma.leaveType.findMany({ where, orderBy: { name: 'asc' } });
+    /*
+     * The internal type is hidden everywhere.
+     *
+     * It exists only so a request row has something to point at; showing it
+     * would invite someone to rename or disable the one type the whole flow
+     * depends on.
+     */
+    const types = await prisma.leaveType.findMany({
+      where: { ...where, code: { not: 'LV' } },
+      orderBy: { name: 'asc' },
+    });
     return sendSuccess(res, { message: 'Leave types loaded', data: types });
   })
 );
@@ -71,30 +81,11 @@ router.put(
     if (!before) throw ApiError.notFound('Leave type not found');
 
     /*
-     * Turning off the last enabled type closes leave for the whole company.
-     *
-     * The apply form then has nothing to offer, so its submit button can never
-     * enable and employees get a dead screen with no explanation. That is a
-     * reasonable thing to decide and an unreasonable thing to do by accident,
-     * and it has happened three times from a settings toggle that looked
-     * harmless — so it is refused here rather than only warned about in one
-     * screen, which leaves any other client free to repeat it.
-     */
-    if (before.isActive && req.body.isActive === false && !req.body.confirmCloseLeave) {
-      const stillEnabled = await prisma.leaveType.count({
-        where: { isActive: true, id: { not: req.params.id } },
-      });
-
-      if (stillEnabled === 0) {
-        throw ApiError.conflict(
-          `"${before.name}" is the only enabled leave type. Turning it off means nobody can ` +
-            'apply for leave at all — the apply form in the app will be empty. Enable another ' +
-            'type first, or repeat this with confirmCloseLeave to close leave deliberately.'
-        );
-      }
-    }
-
-    const { confirmCloseLeave: _confirm, ...changes } = req.body;
+       Disabling every type is fine now: a request no longer names one. These
+       rows only decide what the old picker offered, and nothing reads them on
+       the way in.
+    */
+    const { confirmCloseLeave: _ignored, ...changes } = req.body;
     const after = await prisma.leaveType.update({ where: { id: req.params.id }, data: changes });
     await auditService.recordUpdate({
       req,
@@ -250,7 +241,7 @@ router.post(
   validate({
     body: z
       .object({
-        leaveTypeId: uuid,
+        leaveTypeId: optional(uuid),
         startDate: z.coerce.date(),
         endDate: z.coerce.date(),
         dayPart: optional(z.enum(schemas.DAY_PARTS)),
@@ -267,7 +258,9 @@ router.post(
         where: { id: employeeId },
         select: { officeLocationId: true },
       }),
-      prisma.leaveType.findUnique({ where: { id: req.body.leaveTypeId } }),
+      req.body.leaveTypeId
+        ? prisma.leaveType.findUnique({ where: { id: req.body.leaveTypeId } })
+        : service.defaultLeaveType(),
     ]);
 
     if (!leaveType) throw ApiError.notFound('Leave type not found');

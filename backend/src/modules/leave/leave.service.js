@@ -101,7 +101,11 @@ async function getBalances(employeeId, year = new Date().getUTCFullYear()) {
    * an employee was given.
    */
   const balances = await prisma.leaveBalance.findMany({
-    where: { employeeId, year, leaveType: { isActive: true } },
+    /*
+     * The internal type is excluded as well as disabled ones: it has no quota
+     * to report, so a card for it would read "0 of 0 left" and mean nothing.
+     */
+    where: { employeeId, year, leaveType: { isActive: true, code: { not: 'LV' } } },
     include: {
       leaveType: {
         select: {
@@ -133,6 +137,30 @@ async function getBalances(employeeId, year = new Date().getUTCFullYear()) {
     lapsed: Number(balance.lapsed),
     available: availableFrom(balance),
   }));
+}
+
+/**
+ * The single type every request is filed under.
+ *
+ * The organisation runs no leave scheme — an employee asks for days off and the
+ * monthly allowance decides which are paid — but a request row still needs a
+ * type to point at. This is it: never shown, never chosen, and deliberately
+ * found by a fixed id so renaming or disabling things in settings cannot detach
+ * it.
+ */
+const DEFAULT_LEAVE_TYPE_ID = 'd7f3a1c2-5b64-4e89-a0d1-3c8f2e7b6a45';
+
+async function defaultLeaveType(client = prisma) {
+  const type = await client.leaveType.findUnique({ where: { id: DEFAULT_LEAVE_TYPE_ID } });
+  if (type) return type;
+
+  // Fall back to the code in case the row was recreated by hand.
+  const byCode = await client.leaveType.findUnique({ where: { code: 'LV' } });
+  if (byCode) return byCode;
+
+  throw ApiError.badRequest(
+    'Leave is not configured on this server. The default leave type is missing.'
+  );
 }
 
 /* --- Eligibility ---------------------------------------------------------- */
@@ -234,7 +262,15 @@ async function apply(employeeId, payload, req) {
     throw ApiError.forbidden('Leave cannot be applied for an inactive employee.');
   }
 
-  const leaveType = await prisma.leaveType.findUnique({ where: { id: payload.leaveTypeId } });
+  /*
+   * A type is no longer something the employee picks.
+   *
+   * One is still accepted, so an older client keeps working, but leaving it out
+   * is the ordinary case now and resolves to the single internal type.
+   */
+  const leaveType = payload.leaveTypeId
+    ? await prisma.leaveType.findUnique({ where: { id: payload.leaveTypeId } })
+    : await defaultLeaveType();
   if (!leaveType) throw ApiError.notFound('Leave type not found');
 
   const { totalDays, breakdown } = await calculateLeaveDays({
@@ -1095,5 +1131,6 @@ module.exports = {
   adjustBalance,
   accrueMonthly,
   calculateLeaveDays,
+  defaultLeaveType,
   availableFrom,
 };

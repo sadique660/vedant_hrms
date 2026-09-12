@@ -78,14 +78,16 @@ export async function getMyLeave(params: { page?: number; limit?: number; status
 }
 
 export const previewLeave = (body: {
-  leaveTypeId: string;
+  /** Omitted when no leave types are enabled; the server uses its own. */
+  leaveTypeId?: string;
   startDate: string;
   endDate: string;
   dayPart?: string;
 }) => apiPost<any>('/leave/preview', body);
 
 export const applyLeave = (body: {
-  leaveTypeId: string;
+  /** Omitted when no leave types are enabled; the server uses its own. */
+  leaveTypeId?: string;
   startDate: string;
   endDate: string;
   dayPart?: string;
