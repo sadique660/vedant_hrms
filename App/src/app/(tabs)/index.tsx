@@ -128,6 +128,13 @@ export default function DashboardScreen() {
 
   const balances = (dashboard.data?.leaveBalances ?? []) as any[];
   const holidays = (dashboard.data?.holidays ?? []) as any[];
+  /*
+   * The tile counts every holiday still to come; the list below is a preview.
+   * Taking the count from the preview made the tile say "how many fit on the
+   * card", which stuck at the server's cap and disagreed with the calendar.
+   */
+  const upcomingHolidayCount =
+    (dashboard.data as any)?.upcomingHolidayCount ?? holidays.length;
   const notices = (dashboard.data?.notices ?? []) as any[];
   const occasions = (dashboard.data?.occasions ?? []) as Occasion[];
 
@@ -366,7 +373,7 @@ export default function DashboardScreen() {
             [
               { value: totalAvailable, label: 'Leave available', tone: featureTones.leave },
               { value: pendingLeaves, label: 'Pending requests', tone: featureTones.payroll },
-              { value: holidays.length, label: 'Upcoming holidays', tone: featureTones.holidays },
+              { value: upcomingHolidayCount, label: 'Upcoming holidays', tone: featureTones.holidays },
             ] as const
           ).map((tile) => (
             <View
@@ -450,7 +457,7 @@ export default function DashboardScreen() {
               style={styles.sectionSpacing}
             />
             <Card accent={featureTones.holidays.fg} padded={false} style={{ paddingVertical: 4 }}>
-              {holidays.slice(0, 4).map((h, i) => (
+              {holidays.map((h, i) => (
                 <View key={h.id ?? i} style={styles.holidayRow}>
                   <View style={styles.holidayDate}>
                     <Text style={styles.holidayDay}>{formatDateShort(h.date).split(' ')[0]}</Text>

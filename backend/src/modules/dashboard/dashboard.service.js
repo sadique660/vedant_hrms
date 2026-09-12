@@ -478,16 +478,32 @@ async function getRecentNotices(userId, limit = 5) {
 /* --- Employee dashboard --------------------------------------------------- */
 
 /** Holidays from today onward, for the "upcoming holidays" card. */
+function upcomingHolidayWhere(officeLocationId) {
+  return {
+    date: { gte: today() },
+    OR: [{ officeLocationId }, { officeLocationId: null }],
+  };
+}
+
 async function getUpcomingHolidays(officeLocationId, limit = 5) {
   return prisma.holiday.findMany({
-    where: {
-      date: { gte: today() },
-      OR: [{ officeLocationId }, { officeLocationId: null }],
-    },
+    where: upcomingHolidayWhere(officeLocationId),
     orderBy: { date: 'asc' },
     take: limit,
     select: { id: true, name: true, date: true, type: true, isOptional: true },
   });
+}
+
+/**
+ * How many holidays are actually still to come.
+ *
+ * The list above is capped so the card stays short, and the count was being
+ * taken from its length — so a tile meant to say "how many holidays are left"
+ * said "how many fit on the card", which stuck at the cap and disagreed with
+ * both the list under it and the calendar behind it.
+ */
+async function countUpcomingHolidays(officeLocationId) {
+  return prisma.holiday.count({ where: upcomingHolidayWhere(officeLocationId) });
 }
 
 /** The employee's most recent payslip, for the salary card. */
@@ -540,7 +556,7 @@ async function getEmployeeDashboard(userId, employeeId) {
 
   const year = new Date().getUTCFullYear();
 
-  const [leaveBalances, holidays, notices, occasions, payslip, pendingLeaves, paidLeave] =
+  const [leaveBalances, holidays, upcomingHolidayCount, notices, occasions, payslip, pendingLeaves, paidLeave] =
     await Promise.all([
       prisma.leaveBalance.findMany({
         // Disabled types are hidden here for the same reason as on the leave
@@ -553,6 +569,7 @@ async function getEmployeeDashboard(userId, employeeId) {
         orderBy: { leaveType: { name: 'asc' } },
       }),
       getUpcomingHolidays(employee.officeLocationId),
+      countUpcomingHolidays(employee.officeLocationId),
       getRecentNotices(userId, 4),
       getUpcomingOccasions(7, userId),
       getLatestPayslip(employeeId),
@@ -590,6 +607,8 @@ async function getEmployeeDashboard(userId, employeeId) {
      */
     paidLeave,
     holidays,
+    /** Total still to come — `holidays` is only the first few. */
+    upcomingHolidayCount,
     notices,
     occasions,
     payslip,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, SectionList, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, SectionList, StyleSheet, ActivityIndicator, RefreshControl, Pressable } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,8 +12,22 @@ import { Badge, EmptyState, withAlpha } from '@/components/ui';
 import { ScreenHeader } from '@/components/screen-header';
 
 export default function HolidaysScreen() {
-  const year = new Date().getFullYear();
+  /*
+   * The year is switchable, not fixed to today's.
+   *
+   * Pinned to the current year, holidays already published for next year were
+   * unreachable — the dashboard counted them as upcoming and this screen simply
+   * did not have them, so the two disagreed with no way to tell which was
+   * right.
+   */
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = React.useState(thisYear);
   const query = useQuery({ queryKey: ['holidays', year], queryFn: () => getHolidays(year) });
+
+  const upcoming = React.useMemo(
+    () => (query.data ?? []).filter((row) => !dayjs(row.date).isBefore(dayjs().startOf('day'))).length,
+    [query.data],
+  );
 
   /** Grouped by month so a year of holidays stays scannable. */
   const sections = React.useMemo(() => {
@@ -31,7 +45,35 @@ export default function HolidaysScreen() {
 
   return (
     <View style={styles.flex}>
-      <ScreenHeader title="Holiday calendar" subtitle={`Company holidays for ${year}`} />
+      <ScreenHeader
+        title="Holiday calendar"
+        /*
+          Scoped to the year on screen, so it explains the dashboard rather
+          than contradicting it: the tile counts every holiday still to come,
+          and these per-year figures add up to it.
+        */
+        subtitle={
+          upcoming > 0
+            ? `${upcoming} still to come in ${year}`
+            : `Company holidays for ${year}`
+        }
+      />
+
+      <View style={styles.yearBar}>
+        <Pressable
+          onPress={() => setYear((current) => current - 1)}
+          hitSlop={10}
+          style={styles.yearButton}>
+          <Ionicons name="chevron-back" size={17} color={colors.ink2} />
+        </Pressable>
+        <Text style={styles.yearLabel}>{year}</Text>
+        <Pressable
+          onPress={() => setYear((current) => current + 1)}
+          hitSlop={10}
+          style={styles.yearButton}>
+          <Ionicons name="chevron-forward" size={17} color={colors.ink2} />
+        </Pressable>
+      </View>
 
       {query.isLoading ? (
         <View style={styles.center}>
@@ -54,7 +96,7 @@ export default function HolidaysScreen() {
           ListEmptyComponent={
             <EmptyState
               title="No holidays listed"
-              message="HR has not published the holiday calendar for this year yet."
+              message={`HR has not published any holidays for ${year}.`}
               icon={<Ionicons name="sunny-outline" size={24} color={colors.inkMuted} />}
             />
           }
@@ -110,6 +152,29 @@ export default function HolidaysScreen() {
 }
 
 const styles = StyleSheet.create({
+  yearBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  yearButton: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface3,
+  },
+  yearLabel: {
+    fontFamily: fonts.bold,
+    fontWeight: '700',
+    fontSize: 15,
+    color: colors.ink,
+    minWidth: 56,
+    textAlign: 'center',
+  },
   flex: { flex: 1, backgroundColor: colors.plane },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { padding: spacing.lg },
