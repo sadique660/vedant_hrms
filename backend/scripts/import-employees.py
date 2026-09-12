@@ -6,12 +6,21 @@ email to a real person and there is no undo for that. The dry run reports what
 would be created and refuses rows it cannot map, so a bad cell is found before
 25 people end up with half-built accounts.
 
+Corrections go in a separate JSON file rather than into the spreadsheet, which
+is HR's own record: rewriting it to make an import work loses the evidence of
+what was actually supplied.
+
+    {"5": {"name": "JANHVI KUMARI"}, "9": {"email": "real@example.com"},
+     "3": {"role": "HR_ADMIN"}}
+
 Usage:
-    python import_employees.py "EMPLOYEE DATA.xlsx"            # dry run
-    python import_employees.py "EMPLOYEE DATA.xlsx" --confirm  # create + email
+    python import_employees.py "EMPLOYEE DATA.xlsx"
+    python import_employees.py "EMPLOYEE DATA.xlsx" --overrides fixes.json
+    python import_employees.py "EMPLOYEE DATA.xlsx" --overrides fixes.json --confirm
 """
 import json
 import os
+import re
 import sys
 import datetime
 import urllib.request
@@ -102,9 +111,14 @@ def read_rows(path):
     return rows
 
 
-def build(record):
+def build(record, overrides=None):
     """Turns one sheet row into an API payload, or reasons it cannot become one."""
     problems = []
+
+    fix = (overrides or {}).get(str(record.get("_row")), {})
+    for field in ("name", "email", "designation", "phone", "zone"):
+        if field in fix:
+            record = {**record, field: fix[field]}
 
     raw_name = str(record.get("name") or "").strip()
     parts = [part for part in raw_name.split() if part]
@@ -116,8 +130,11 @@ def build(record):
         last = titlecase(" ".join(parts[1:]))
 
     email = str(record.get("email") or "").strip().lower()
-    if "@" not in email:
-        problems.append('email "' + email + '" is not valid')
+    # A real check, not just "has an @". A welcome email carries someone's
+    # password, so a typo like "gmail,com" must be caught here rather than
+    # delivered to whoever owns the address it turns into.
+    if not re.match(r"^[^@\s,]+@[^@\s,]+\.[a-z]{2,}$", email):
+        problems.append('email "' + email + '" is not a valid address')
 
     since = record.get("since")
     if isinstance(since, (datetime.datetime, datetime.date)):
@@ -141,7 +158,7 @@ def build(record):
         "dateOfJoining": joining,
         "workMode": work_mode,
         "createLogin": True,
-        "role": "EMPLOYEE",
+        "role": fix.get("role", "EMPLOYEE"),
         "sendWelcomeEmail": True,
     }
     if len(phone) == 10:
@@ -160,6 +177,12 @@ def main():
         raise SystemExit("usage: import_employees.py <xlsx> [--confirm]")
     path = sys.argv[1]
     confirm = "--confirm" in sys.argv
+
+    overrides = {}
+    if "--overrides" in sys.argv:
+        with open(sys.argv[sys.argv.index("--overrides") + 1], encoding="utf-8") as handle:
+            overrides = json.load(handle)
+        print("corrections loaded for row(s): " + ", ".join(sorted(overrides)))
 
     if not ADMIN_EMAIL or not ADMIN_PASSWORD:
         raise SystemExit(
@@ -209,7 +232,7 @@ def main():
     plans = []
     blocked = []
     for record in rows:
-        payload, problems, designation = build(record)
+        payload, problems, designation = build(record, overrides)
         if payload["workEmail"] in existing:
             problems.append("an employee with this email already exists")
         if problems:
@@ -225,6 +248,7 @@ def main():
             + payload["workMode"].ljust(8)
             + "joined " + payload["dateOfJoining"] + "  "
             + (designation or "(no designation)")
+            + ("   [" + payload["role"] + "]" if payload["role"] != "EMPLOYEE" else "")
         )
     for row, email, problems in blocked:
         print("  row " + str(row) + ": SKIPPED " + str(email) + " - " + "; ".join(problems))
