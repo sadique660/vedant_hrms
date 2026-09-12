@@ -40,6 +40,7 @@ import {
   getEmployee,
   getLeaveBalance,
   restoreEmployee,
+  resetEmployeePassword,
   updateEmployee,
 } from "@/services/employee.service";
 import { WORK_MODE_HINT, WORK_MODE_LABEL, type WorkMode } from "@/types";
@@ -195,6 +196,24 @@ export default function EmployeeProfilePage() {
     queryKey: ["employee", employeeId, "leave-balance"],
     queryFn: () => getLeaveBalance(employeeId),
     enabled: Boolean(employeeId) && tab === "leave",
+  });
+
+  /** Shown only when the email failed, so the account is never unreachable. */
+  const [issuedPassword, setIssuedPassword] = React.useState<string | null>(null);
+
+  const resetPassword = useMutation({
+    mutationFn: () => resetEmployeePassword(employeeId),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["employee", employeeId] });
+      if (result.temporaryPassword) {
+        setIssuedPassword(result.temporaryPassword);
+        toast.warning("Password reset, but the email could not be sent", { duration: 8000 });
+      } else {
+        setIssuedPassword(null);
+        toast.success(`A new temporary password was emailed to ${result.email}`);
+      }
+    },
+    onError: (mutationError) => toast.error(getErrorMessage(mutationError)),
   });
 
   const archive = useMutation({
@@ -498,6 +517,67 @@ export default function EmployeeProfilePage() {
                 {data.login.mustChangePassword && (
                   <div className="col-span-2">
                     <Badge variant="warning">Temporary password not yet changed</Badge>
+                  </div>
+                )}
+
+                {/*
+                  For an employee who is locked out and cannot use the emailed
+                  reset link — a wrong address, an inbox they no longer have.
+                  Without this the only remedy was deleting them and starting
+                  again, which throws away their attendance and leave too.
+                */}
+                {isAdmin && (
+                  <div className="col-span-2 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={resetPassword.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Reset the password for ${data.fullName}? They will be signed out ` +
+                              `everywhere and emailed a new temporary password to change at ` +
+                              `next sign-in.`,
+                          )
+                        ) {
+                          resetPassword.mutate();
+                        }
+                      }}
+                    >
+                      {resetPassword.isPending ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <KeyRound className="size-3.5" />
+                      )}
+                      Reset password
+                    </Button>
+                    <p className="text-[11px] text-ink-muted">
+                      Use this when they cannot receive the reset email themselves.
+                    </p>
+                  </div>
+                )}
+
+                {issuedPassword && (
+                  <div className="col-span-2 rounded-lg border border-line bg-surface-2 p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-ink-muted">
+                      Temporary password
+                    </p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <code className="flex-1 select-all font-mono text-sm text-ink">
+                        {issuedPassword}
+                      </code>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void navigator.clipboard.writeText(issuedPassword)}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                    <p className="mt-2 text-[11px] text-ink-muted">
+                      The email could not be delivered, so pass this on directly. It will not be
+                      shown again.
+                    </p>
                   </div>
                 )}
               </dl>

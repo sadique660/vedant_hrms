@@ -98,6 +98,21 @@ export function updateEmployee(id: string, payload: Partial<CreateEmployeePayloa
   return apiPut<EmployeeProfile>(`/employees/${id}`, payload);
 }
 
+/**
+ * Issues a fresh temporary password for an employee who cannot get in.
+ *
+ * `temporaryPassword` comes back only when the email did not go out — the
+ * account must never be left with a password nobody knows.
+ */
+export function resetEmployeePassword(id: string) {
+  return apiPost<{
+    email: string;
+    temporaryPassword?: string;
+    emailSent: boolean;
+    emailReason?: string;
+  }>(`/employees/${id}/reset-password`);
+}
+
 export function archiveEmployee(id: string) {
   return apiDelete<null>(`/employees/${id}`);
 }

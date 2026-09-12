@@ -233,6 +233,20 @@ router.post(
 
 /* --- Login ---------------------------------------------------------------- */
 
+// For an employee who cannot get in and cannot use the emailed reset link.
+router.post(
+  '/:employeeId/reset-password',
+  adminOnly,
+  validate({ body: z.object({ sendEmail: z.boolean().optional().default(true) }) }),
+  resolveEmployee,
+  asyncHandler(async (req, res) => {
+    return sendSuccess(res, {
+      message: 'Password reset',
+      data: await service.resetLoginPassword(req.employeeId, req.body, req),
+    });
+  })
+);
+
 router.post(
   '/:employeeId/login',
   adminOnly,

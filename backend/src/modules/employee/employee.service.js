@@ -603,6 +603,82 @@ async function reviseSalary(employeeId, payload, req) {
 /* --- Login management ----------------------------------------------------- */
 
 /** Creates a login for an employee who was added without one. */
+/**
+ * Issues a fresh temporary password to an employee who cannot get in.
+ *
+ * The self-service reset needs a working mailbox and a link that arrives; this
+ * is the path for when it does not — a wrong address, a full inbox, someone
+ * who no longer has access to the account the invite went to. Without it the
+ * only remedy was deleting the employee and recreating them, which throws away
+ * their attendance and leave along with the password.
+ *
+ * Every existing session is cut, because a forgotten password and a stolen one
+ * look identical from here.
+ */
+async function resetLoginPassword(employeeId, { sendEmail = true }, req) {
+  const employee = await prisma.employee.findFirst({
+    where: { id: employeeId, deletedAt: null },
+    include: { user: true },
+  });
+  if (!employee) throw ApiError.notFound('Employee not found');
+  if (!employee.user) {
+    throw ApiError.badRequest('This employee has no login yet. Create one instead.');
+  }
+
+  const temporaryPassword = generateTemporaryPassword();
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: employee.user.id },
+      data: {
+        passwordHash: await hashPassword(temporaryPassword),
+        mustChangePassword: true,
+        // A pending self-service reset must not survive an admin one.
+        resetToken: null,
+        resetTokenExpires: null,
+      },
+    }),
+    prisma.refreshToken.updateMany({
+      where: { userId: employee.user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
+
+  await auditService.record({
+    req,
+    action: 'UPDATE',
+    entityType: 'User',
+    entityId: employee.id,
+    description: `Reset the password for ${employee.employeeCode} (${employee.workEmail})`,
+  });
+
+  let email = { sent: false, reason: 'NOT_REQUESTED' };
+
+  if (sendEmail) {
+    email = await mailService.sendWelcome({
+      to: employee.workEmail,
+      fullName: fullName(employee),
+      employeeCode: employee.employeeCode,
+      temporaryPassword,
+    });
+
+    if (!email.sent) {
+      logger.warn(
+        `Password reset email not delivered to ${employee.workEmail} (${email.reason}) — ` +
+          'returning the temporary password to the caller instead.'
+      );
+    }
+  }
+
+  return {
+    email: employee.workEmail,
+    // Same rule as creation: if the mail did not go, the caller must be told.
+    temporaryPassword: email.sent ? undefined : temporaryPassword,
+    emailSent: email.sent,
+    emailReason: email.sent ? undefined : email.reason,
+  };
+}
+
 async function createLoginFor(employeeId, { role = 'EMPLOYEE', sendEmail = true }, req) {
   const employee = await prisma.employee.findFirst({
     where: { id: employeeId, deletedAt: null },
@@ -669,6 +745,7 @@ module.exports = {
   restore,
   reviseSalary,
   createLoginFor,
+  resetLoginPassword,
   buildSalaryItems,
   fullName,
 };
