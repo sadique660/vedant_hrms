@@ -2,9 +2,6 @@ import React from 'react';
 import {
   View,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   Pressable,
 } from 'react-native';
 import { Text, TextInput } from '@/components/ui/text';
@@ -13,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/store/auth';
+import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 import { getErrorMessage, API_BASE_URL } from '@/lib/api';
 import { colors, radius, spacing, fonts } from '@/lib/theme';
 import { Button } from '@/components/ui';
@@ -51,13 +49,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
+    <KeyboardAwareScrollView outerStyle={styles.flex} contentContainerStyle={styles.scroll}>
         {/* Brand panel */}
         <View style={[styles.hero, { paddingTop: insets.top + 36 }]}>
           <View style={styles.glowA} />
@@ -153,8 +145,7 @@ export default function LoginScreen() {
             Server: {API_BASE_URL}
           </Text>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAwareScrollView>
   );
 }
 

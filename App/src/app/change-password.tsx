@@ -2,9 +2,6 @@ import React from 'react';
 import {
   View,
   StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   Alert,
 } from 'react-native';
@@ -19,6 +16,7 @@ import { getErrorMessage } from '@/lib/api';
 import { colors, radius, spacing, fonts } from '@/lib/theme';
 import { Button } from '@/components/ui';
 import { ScreenHeader } from '@/components/screen-header';
+import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 
 /**
  * The rules the API enforces, restated so they can be shown while typing.
@@ -161,9 +159,9 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    // A plain container: the scroll view below brings its own keyboard
+    // avoidance, and nesting two of them double-pads the screen on iOS.
+    <View style={styles.flex}>
       {forced ? (
         <View style={[styles.forcedHeader, { paddingTop: insets.top + 16 }]}>
           <View style={styles.forcedIcon}>
@@ -179,10 +177,7 @@ export default function ChangePasswordScreen() {
         <ScreenHeader title="Change password" subtitle="Update your sign-in password" />
       )}
 
-      <ScrollView
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.body}>
         <View style={styles.card}>
           <SecretField
             label={forced ? 'Temporary password' : 'Current password'}
@@ -274,8 +269,8 @@ export default function ChangePasswordScreen() {
         ) : null}
 
         <View style={{ height: 32 }} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 

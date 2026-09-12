@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarRange, Loader2, IndianRupee } from "lucide-react";
+import { CalendarRange, Loader2, IndianRupee, TriangleAlert } from "lucide-react";
 
 import { apiGet, apiPut } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,6 +74,18 @@ export function LeaveTypesPanel() {
         </span>
       </CardHeader>
 
+      {/* Stated outright, because the symptom in the app looks like a bug. */}
+      {types.length > 0 && enabled === 0 ? (
+        <div className="mx-5 mb-3 flex items-start gap-2 rounded-lg border border-line bg-warning-tint px-3 py-2">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning-ink" aria-hidden />
+          <p className="text-[11px] leading-relaxed text-warning-ink">
+            No leave types are enabled, so nobody can apply for leave. The apply form in the
+            app shows no options and its request button stays disabled. Enable at least one to
+            reopen leave.
+          </p>
+        </div>
+      ) : null}
+
       <CardContent className="divide-y divide-line p-0">
         {types.map((type) => (
           <div key={type.id} className="flex items-center gap-3 px-5 py-3">
@@ -119,7 +131,25 @@ export function LeaveTypesPanel() {
                 <input
                   type="checkbox"
                   checked={type.isActive}
-                  onChange={(e) => toggle.mutate({ id: type.id, isActive: e.target.checked })}
+                  onChange={(e) => {
+                    /*
+                      Turning off the last one closes leave for the whole
+                      company: the apply form has nothing to offer, so the
+                      request button can never enable and employees are left
+                      staring at a dead screen with no explanation. That is a
+                      reasonable thing to want and an unreasonable thing to do
+                      by accident, so it asks first.
+                    */
+                    if (!e.target.checked && enabled === 1) {
+                      const confirmed = window.confirm(
+                        `${type.name} is the only leave type still enabled. Turning it off ` +
+                          `means nobody can apply for leave at all — the apply form in the app ` +
+                          `will be empty. Continue?`,
+                      );
+                      if (!confirmed) return;
+                    }
+                    toggle.mutate({ id: type.id, isActive: e.target.checked });
+                  }}
                   className="size-4 cursor-pointer accent-brand-strong"
                   aria-label={`${type.isActive ? "Disable" : "Enable"} ${type.name}`}
                 />

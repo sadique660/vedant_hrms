@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   View,
-  ScrollView,
   StyleSheet,
   Pressable,
   Platform,
@@ -21,6 +20,7 @@ import { colors, radius, spacing, fonts } from '@/lib/theme';
 import { formatDate } from '@/lib/format';
 import { Button, Card } from '@/components/ui';
 import { ScreenHeader } from '@/components/screen-header';
+import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 
 const DAY_PARTS = [
   { value: 'FULL_DAY', label: 'Full day' },
@@ -129,7 +129,7 @@ export default function ApplyLeaveScreen() {
           <ActivityIndicator color={colors.brandStrong} />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={styles.body}>
           <Text style={styles.label}>Leave type</Text>
           <View style={styles.chipWrap}>
             {(types.data ?? []).map((t) => {
@@ -273,7 +273,7 @@ export default function ApplyLeaveScreen() {
           {blocker ? <Text style={styles.hint}>{blocker}</Text> : null}
 
           <View style={{ height: 32 }} />
-        </ScrollView>
+        </KeyboardAwareScrollView>
       )}
     </View>
   );
