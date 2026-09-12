@@ -493,16 +493,23 @@ async function sendOffer({ to, fullName, jobTitle, dateOfJoining }) {
 async function diagnose() {
   const usingBrevo = Boolean(env.mail.brevoKey);
 
+  /*
+   * Reported alongside the transport because password-reset emails link to
+   * `${clientUrl}/reset-password`. If that variable still points at a laptop,
+   * every reset link is dead and nothing else about the mail setup looks wrong.
+   */
   const summary = usingBrevo
     ? {
         enabled: env.mail.enabled,
         transport: 'brevo (HTTPS)',
+        resetLinksPointAt: `${env.clientUrl}/reset-password`,
         sender: `${senderParts().name} <${senderParts().email}>`,
         hasApiKey: true,
       }
     : {
         enabled: env.mail.enabled,
         transport: 'smtp',
+        resetLinksPointAt: `${env.clientUrl}/reset-password`,
         host: env.mail.host || '(not set)',
         port: env.mail.port,
         secure: env.mail.secure,

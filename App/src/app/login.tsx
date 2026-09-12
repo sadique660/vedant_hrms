@@ -51,7 +51,12 @@ export default function LoginScreen() {
   return (
     <KeyboardAwareScrollView outerStyle={styles.flex} contentContainerStyle={styles.scroll}>
         {/* Brand panel */}
-        <View style={[styles.hero, { paddingTop: insets.top + 36 }]}>
+        {/*
+          A floor under the inset, because it is reported as 0 on some Android
+          devices — and when it is, the heading lands underneath the clock and
+          battery icons rather than below them.
+        */}
+        <View style={[styles.hero, { paddingTop: Math.max(insets.top, 28) + 36 }]}>
           <View style={styles.glowA} />
           <View style={styles.glowB} />
 
@@ -129,6 +134,18 @@ export default function LoginScreen() {
           <Button label="Sign in" onPress={submit} loading={busy} full style={{ marginTop: 4 }} />
 
           {/*
+            Below the button, not above it: the common case is signing in, and
+            the way out of a forgotten password should be findable without
+            competing with it.
+          */}
+          <Pressable
+            onPress={() => router.push('/forgot-password')}
+            hitSlop={8}
+            style={styles.forgotRow}>
+            <Text style={styles.forgotText}>Forgot your password?</Text>
+          </Pressable>
+
+          {/*
             Registration is deliberately absent. Employees are created by HR in
             the admin portal, and a self-service sign-up would let anyone mint
             an employee record against the company payroll data.
@@ -150,6 +167,13 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  forgotRow: { alignItems: 'center', paddingVertical: 12 },
+  forgotText: {
+    fontFamily: fonts.semibold,
+    fontWeight: '600',
+    fontSize: 13,
+    color: colors.brandStrong,
+  },
   flex: { flex: 1, backgroundColor: colors.brandDeep },
   scroll: { flexGrow: 1, backgroundColor: colors.brandDeep },
   hero: {
