@@ -1016,7 +1016,7 @@ async function accrueMonthly(referenceDate = new Date()) {
 
   const employees = await prisma.employee.findMany({
     where: { deletedAt: null, status: { notIn: ['RESIGNED', 'TERMINATED'] } },
-    select: { id: true, gender: true, dateOfJoining: true },
+    select: { id: true, gender: true, dateOfJoining: true, createdAt: true },
   });
 
   let updated = 0;
@@ -1027,10 +1027,20 @@ async function accrueMonthly(referenceDate = new Date()) {
     for (const employee of employees) {
       if (leaveType.applicableGender && leaveType.applicableGender !== employee.gender) continue;
 
-      // Someone who joined mid-year only accrues from their joining month.
-      const joinedThisYear = employee.dateOfJoining.getUTCFullYear() === year;
-      const startMonth = joinedThisYear ? employee.dateOfJoining.getUTCMonth() : 0;
-      const eligibleMonths = Math.max(0, monthsElapsed - startMonth);
+      /*
+       * Accrual starts the month someone is both employed and on this system,
+       * matching the paid allowance. Counting from the joining date alone
+       * credits a backlog to anyone entered into HRMS after they started, whose
+       * earlier leave was already handled off-system — the same mistake, and
+       * two counters disagreeing about when a person began is worse than either
+       * being wrong on its own.
+       */
+      const startedOn =
+        employee.createdAt > employee.dateOfJoining ? employee.createdAt : employee.dateOfJoining;
+
+      const startMonth = startedOn.getUTCFullYear() === year ? startedOn.getUTCMonth() : 0;
+      const startsLater = startedOn.getUTCFullYear() > year;
+      const eligibleMonths = startsLater ? 0 : Math.max(0, monthsElapsed - startMonth);
 
       const target = Math.round(perMonth * eligibleMonths * 100) / 100;
       if (target <= 0) continue;
