@@ -249,12 +249,26 @@ function buildPayslip({ employee, structure, attendance, period, config, extras 
   const arrears = rupees(extras.arrears || 0);
   const otherDeductions = rupees(extras.otherDeductions || 0);
 
+  /*
+   * An employee's own rate beats the company default.
+   *
+   * Null means "use the default", so raising the company figure still moves
+   * everyone who has not been given one of their own. Percentages are stored as
+   * people write them — 12 means 12% — so they are divided here rather than at
+   * every place they are typed.
+   */
+  const asRate = (percent) =>
+    percent === null || percent === undefined ? null : Number(percent) / 100;
+
+  const pfRate = asRate(structure.pfPercent);
+
   const pf = calculatePf({
     basicPaid,
     applicable: structure.pfApplicable,
     wageCeiling: config.pfWageCeiling,
-    employeeRate: config.pfEmployeeRate,
-    employerRate: config.pfEmployerRate,
+    employeeRate: pfRate === null ? config.pfEmployeeRate : pfRate,
+    // The employer match moves with it: a 10% scheme is 10% on both sides.
+    employerRate: pfRate === null ? config.pfEmployerRate : pfRate,
   });
 
   const esi = calculateEsi({
@@ -268,7 +282,10 @@ function buildPayslip({ employee, structure, attendance, period, config, extras 
   const professionalTax = calculateProfessionalTax({
     grossEarnings,
     applicable: structure.ptApplicable,
-    amount: config.professionalTaxAmount,
+    amount:
+      structure.ptAmount === null || structure.ptAmount === undefined
+        ? config.professionalTaxAmount
+        : Number(structure.ptAmount),
     exemptionBelow: config.ptExemptionBelowGross,
   });
 
@@ -290,7 +307,23 @@ function buildPayslip({ employee, structure, attendance, period, config, extras 
     cessRate: config.tdsCessRate,
   });
 
-  const tds = explicitTds > 0 ? explicitTds : structure.tdsApplicable ? tdsEstimate.monthly : 0;
+  /*
+   * Order of precedence: an explicit TDS line, then the employee's own
+   * percentage, then the slab estimate.
+   *
+   * A percentage set by HR comes from the employee's declarations and their
+   * actual tax position; the slab table knows only the CTC and assumes no
+   * investments, so it is the last resort rather than the first.
+   */
+  const tdsPercent = asRate(structure.tdsPercent);
+
+  const tds = !structure.tdsApplicable
+    ? 0
+    : explicitTds > 0
+      ? explicitTds
+      : tdsPercent !== null
+        ? rupees(grossEarnings * tdsPercent)
+        : tdsEstimate.monthly;
 
   // --- Totals -------------------------------------------------------------
   const totalDeductions = rupees(
@@ -368,7 +401,7 @@ function buildPayslip({ employee, structure, attendance, period, config, extras 
     esiEmployer: esi.employer,
     professionalTax,
     tds,
-    tdsEstimated: explicitTds === 0 && tds > 0,
+    tdsEstimated: explicitTds === 0 && tdsPercent === null && tds > 0,
     otherDeductions,
     totalDeductions,
     netPay,

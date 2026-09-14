@@ -94,6 +94,16 @@ const salarySchema = z.object({
   esiApplicable: z.boolean().optional().default(false),
   ptApplicable: z.boolean().optional().default(true),
   tdsApplicable: z.boolean().optional().default(true),
+
+  /*
+   * Per-employee rates, as people write them: 12 means 12%. Omitted or null
+   * means "use the company default", which is not the same as zero — zero is a
+   * deliberate decision to deduct nothing.
+   */
+  pfPercent: optional(z.coerce.number().min(0).max(100)),
+  ptAmount: optional(z.coerce.number().min(0).max(100000)),
+  tdsPercent: optional(z.coerce.number().min(0).max(100)),
+
   revisionReason: optional(z.string().trim().max(1000)),
   /**
    * Explicit component breakdown. When omitted the service derives the

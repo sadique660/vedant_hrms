@@ -261,6 +261,10 @@ export interface SalaryStructure {
   esiApplicable: boolean;
   ptApplicable: boolean;
   tdsApplicable: boolean;
+  /** Per-employee rates. Null means the company default is used. */
+  pfPercent: string | null;
+  ptAmount: string | null;
+  tdsPercent: string | null;
   revisionReason: string | null;
   isActive: boolean;
   items: SalaryStructureItem[];

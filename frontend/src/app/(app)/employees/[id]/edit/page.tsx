@@ -107,6 +107,19 @@ const schema = z
     annualCtc: z.coerce.number().nonnegative("Cannot be negative").optional(),
     revisionReason: z.string().trim().max(1000).optional().or(blank),
 
+    /*
+     * Deductions. The switch decides whether it applies at all; the figure
+     * beside it is this employee's own rate. Left blank, the company default
+     * is used — which is not the same as 0, where nothing is deducted on
+     * purpose.
+     */
+    pfApplicable: z.boolean(),
+    pfPercent: z.coerce.number().min(0, "Cannot be negative").max(100, "Cannot exceed 100%").optional().or(blank),
+    ptApplicable: z.boolean(),
+    ptAmount: z.coerce.number().min(0, "Cannot be negative").max(100000).optional().or(blank),
+    tdsApplicable: z.boolean(),
+    tdsPercent: z.coerce.number().min(0, "Cannot be negative").max(100, "Cannot exceed 100%").optional().or(blank),
+
     accountHolderName: z.string().trim().max(160).optional().or(blank),
     bankName: z.string().trim().max(160).optional().or(blank),
     accountNumber: z
@@ -230,6 +243,12 @@ export default function EditEmployeePage() {
       probationMonths: data.probationMonths ?? 6,
       annualCtc: activeSalary ? Number(activeSalary.annualCtc) : undefined,
       revisionReason: "",
+      pfApplicable: activeSalary ? Boolean(activeSalary.pfApplicable) : true,
+      pfPercent: activeSalary?.pfPercent != null ? Number(activeSalary.pfPercent) : "",
+      ptApplicable: activeSalary ? Boolean(activeSalary.ptApplicable) : true,
+      ptAmount: activeSalary?.ptAmount != null ? Number(activeSalary.ptAmount) : "",
+      tdsApplicable: activeSalary ? Boolean(activeSalary.tdsApplicable) : true,
+      tdsPercent: activeSalary?.tdsPercent != null ? Number(activeSalary.tdsPercent) : "",
       accountHolderName: bank?.accountHolderName ?? "",
       bankName: bank?.bankName ?? "",
       accountNumber: bank?.accountNumber ?? "",
@@ -273,10 +292,22 @@ export default function EditEmployeePage() {
 
       // Salary is a revision, not a field: it writes a new structure and keeps
       // the old one, so it is only sent when the figure actually moved.
-      if (changed("annualCtc") && values.annualCtc && values.annualCtc > 0) {
+      const deductionsTouched =
+        changed("pfApplicable") || changed("pfPercent") ||
+        changed("ptApplicable") || changed("ptAmount") ||
+        changed("tdsApplicable") || changed("tdsPercent");
+
+      if ((changed("annualCtc") || deductionsTouched) && values.annualCtc && values.annualCtc > 0) {
         await reviseSalary(id, {
           annualCtc: values.annualCtc,
           revisionReason: values.revisionReason || undefined,
+          pfApplicable: values.pfApplicable,
+          ptApplicable: values.ptApplicable,
+          tdsApplicable: values.tdsApplicable,
+          // "" means leave it to the company default, so it is not sent at all.
+          pfPercent: values.pfPercent === "" ? undefined : Number(values.pfPercent),
+          ptAmount: values.ptAmount === "" ? undefined : Number(values.ptAmount),
+          tdsPercent: values.tdsPercent === "" ? undefined : Number(values.tdsPercent),
         });
       }
 
@@ -546,6 +577,87 @@ export default function EditEmployeePage() {
               hint="Recorded against the new structure.">
               <Input id="revisionReason" placeholder="Annual review" {...register("revisionReason")} />
             </Labelled>
+          </div>
+
+          {/*
+            Deductions, per employee.
+            The switch decides whether it applies; the box beside it is this
+            person's own rate. Blank means the company default, which is not
+            the same as 0 — that would be a decision to deduct nothing.
+          */}
+          <div className="mt-6 border-t border-line pt-5">
+            <p className="text-[13px] font-medium text-ink">Deductions</p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Leave a figure blank to use the company default from Settings. Enter 0 to deduct
+              nothing.
+            </p>
+
+            <div className="mt-4 space-y-4">
+              {[
+                {
+                  key: "pf" as const,
+                  label: "Provident fund",
+                  toggle: "pfApplicable" as const,
+                  field: "pfPercent" as const,
+                  unit: "%",
+                  placeholder: "12",
+                  hint: "Percentage of basic, capped at the ₹15,000 wage ceiling. The employer match moves with it.",
+                },
+                {
+                  key: "pt" as const,
+                  label: "Professional tax",
+                  toggle: "ptApplicable" as const,
+                  field: "ptAmount" as const,
+                  unit: "₹",
+                  placeholder: "200",
+                  hint: "A flat amount each month, not a percentage.",
+                },
+                {
+                  key: "tds" as const,
+                  label: "TDS",
+                  toggle: "tdsApplicable" as const,
+                  field: "tdsPercent" as const,
+                  unit: "%",
+                  placeholder: "10",
+                  hint: "Percentage of monthly gross. Blank falls back to the income-tax slabs, which assume no investment declarations.",
+                },
+              ].map((row) => {
+                const on = watch(row.toggle);
+                return (
+                  <div key={row.key} className="grid gap-3 sm:grid-cols-[1fr_10rem] sm:items-start">
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 accent-brand-strong"
+                        {...register(row.toggle)}
+                      />
+                      <span>
+                        <span className="block text-[13px] font-medium text-ink">{row.label}</span>
+                        <span className="mt-0.5 block text-[11px] text-ink-muted">{row.hint}</span>
+                      </span>
+                    </label>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-ink-muted">{row.unit}</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        step={row.unit === "%" ? 0.01 : 1}
+                        placeholder={row.placeholder}
+                        disabled={!on}
+                        aria-label={`${row.label} rate`}
+                        {...register(row.field)}
+                      />
+                    </div>
+                    {errors[row.field] && (
+                      <p className="text-xs text-critical-ink sm:col-span-2">
+                        {errors[row.field]?.message as string}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </Section>
 

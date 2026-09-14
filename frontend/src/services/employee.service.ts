@@ -123,7 +123,18 @@ export function restoreEmployee(id: string) {
 
 export function reviseSalary(
   id: string,
-  payload: { annualCtc: number; effectiveFrom?: string; revisionReason?: string },
+  payload: {
+    annualCtc: number;
+    effectiveFrom?: string;
+    revisionReason?: string;
+    pfApplicable?: boolean;
+    ptApplicable?: boolean;
+    tdsApplicable?: boolean;
+    /** Omit to use the company default; 0 means deduct nothing. */
+    pfPercent?: number;
+    ptAmount?: number;
+    tdsPercent?: number;
+  },
 ) {
   return apiPost(`/employees/${id}/salary`, payload);
 }

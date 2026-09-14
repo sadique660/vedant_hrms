@@ -665,6 +665,16 @@ model SalaryStructure {
   ptApplicable  Boolean @default(true)
   tdsApplicable Boolean @default(true)
 
+  /// Per-employee rates. Null means "use the company default", so changing the
+  /// default still moves everyone who has not been given a figure of their own —
+  /// storing a copy of the default on every row would freeze them all instead.
+  /// Percentages are held as people write them: 12 means 12%.
+  pfPercent  Decimal? @db.Decimal(5, 2)
+  ptAmount   Decimal? @db.Decimal(10, 2)
+  /// A flat percentage of gross. Set it and the slab estimate is not used —
+  /// HR's own figure from the employee's declarations beats a guess.
+  tdsPercent Decimal? @db.Decimal(5, 2)
+
   revisionReason String? @db.Text
   isActive       Boolean @default(true)
 
