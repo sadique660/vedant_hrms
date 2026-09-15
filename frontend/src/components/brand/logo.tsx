@@ -1,12 +1,24 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 
-/** Natural size of public/logo-img.png — 4:1. */
-const LOGO_W = 332;
-const LOGO_H = 83;
+/*
+ * Imported rather than referenced by path, so the URL carries a hash of the
+ * file's contents.
+ *
+ * A plain "/logo-img.png" keeps the same URL when the artwork is replaced, and
+ * the optimiser serves it with `max-age=14400` - so a new logo goes out, and
+ * for the next four hours everyone who has been on the site still sees the old
+ * one and reasonably concludes the deploy did not work. Hashed URLs change
+ * whenever the bytes do, so there is nothing stale to serve.
+ *
+ * The import also carries the artwork's real dimensions, which is why this
+ * file no longer states them.
+ */
+import logoLight from "../../../public/logo-img.png";
+import logoDark from "../../../public/logo-img-dark.png";
 
 interface LogoProps {
-  /** Rendered height in px. Width follows the 4:1 aspect ratio. */
+  /** Rendered height in px. Width follows the artwork's aspect ratio. */
   height?: number;
   /**
    * Force the light treatment for a surface that is dark in BOTH themes — the
@@ -19,15 +31,18 @@ interface LogoProps {
 }
 
 /**
- * The official Vedant Asset Partners lockup.
+ * The official Vedant Asset lockup.
  *
  * Two files, not one filtered file. The supplied artwork has a dark grey
  * wordmark that all but disappears on a dark surface, and the trick that used
  * to stand in for a second asset — `invert` to lift the wordmark, then
  * `hue-rotate(180deg)` to undo what the inversion did to the arrow — could not
  * put the arrow back where it started: #f58220 came out #cd5a00, a burnt brown
- * that is not the company's colour. `logo-img-dark.png` is the same artwork
- * with the wordmark lifted to white and the arrow left exactly alone.
+ * that is not the company's colour.
+ *
+ * `logo-img-dark.png` is the same artwork with the wordmark lifted to white and
+ * the arrow left exactly alone. It is generated, not drawn — run
+ * `node scripts/build-dark-logo.js` after replacing the artwork.
  */
 export function Logo({
   height = 28,
@@ -36,22 +51,14 @@ export function Logo({
   priority = false,
 }: LogoProps) {
   const common = {
-    alt: "Vedant Asset Partners",
-    width: LOGO_W,
-    height: LOGO_H,
+    alt: "Vedant Asset",
     priority,
     style: { height, width: "auto" as const },
   };
 
   // A surface that is dark in both themes only ever wants the light artwork.
   if (onDark) {
-    return (
-      <Image
-        {...common}
-        src="/logo-img-dark.png"
-        className={cn("select-none", className)}
-      />
-    );
+    return <Image {...common} src={logoDark} className={cn("select-none", className)} />;
   }
 
   /*
@@ -61,16 +68,8 @@ export function Logo({
    */
   return (
     <>
-      <Image
-        {...common}
-        src="/logo-img.png"
-        className={cn("select-none dark:hidden", className)}
-      />
-      <Image
-        {...common}
-        src="/logo-img-dark.png"
-        className={cn("hidden select-none dark:block", className)}
-      />
+      <Image {...common} src={logoLight} className={cn("select-none dark:hidden", className)} />
+      <Image {...common} src={logoDark} className={cn("hidden select-none dark:block", className)} />
     </>
   );
 }
