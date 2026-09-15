@@ -22,6 +22,9 @@ export interface EmployeeListParams {
   sortBy?: string;
   sortOrder?: "asc" | "desc";
   includeArchived?: boolean;
+  /** Joining-date window, used by the dashboard New Employees tile. */
+  joinedFrom?: string;
+  joinedTo?: string;
 }
 
 /** List needs the pagination envelope, so it can't use the apiGet unwrapper. */

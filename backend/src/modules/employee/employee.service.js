@@ -156,6 +156,14 @@ async function list(query, { isAdmin }) {
     ...(query.status ? { status: query.status } : {}),
     ...(query.employmentType ? { employmentType: query.employmentType } : {}),
     ...(query.workMode ? { workMode: query.workMode } : {}),
+    ...(query.joinedFrom || query.joinedTo
+      ? {
+          dateOfJoining: {
+            ...(query.joinedFrom ? { gte: query.joinedFrom } : {}),
+            ...(query.joinedTo ? { lte: query.joinedTo } : {}),
+          },
+        }
+      : {}),
     ...(query.search
       ? {
           OR: [

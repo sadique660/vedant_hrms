@@ -223,6 +223,9 @@ const listEmployeesSchema = listQuery.extend({
   status: optional(z.enum(STATUSES)),
   employmentType: optional(z.enum(EMPLOYMENT)),
   workMode: optional(z.enum(WORK_MODE_VALUES)),
+  /** Joining-date window, so "new this month" on the dashboard can be opened. */
+  joinedFrom: optional(dateOnly),
+  joinedTo: optional(dateOnly),
   /** Include soft-deleted rows. Admin-only, enforced in the route. */
   includeArchived: z
     .enum(['true', 'false'])

@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import {
+  X,
   Archive,
   ChevronLeft,
   ChevronRight,
@@ -46,8 +48,19 @@ function useDebounced<T>(value: T, delay = 350) {
   return debounced;
 }
 
-export default function EmployeesPage() {
+function EmployeesPageInner() {
   const isAdmin = useAuthStore((state) => state.isAdmin());
+  const searchParams = useSearchParams();
+
+  /*
+   * A joining window, arriving from the dashboard's "New Employees" tile.
+   *
+   * Read once into state rather than watched: the dashboard sets the starting
+   * point, and clearing it afterwards is the user's business, not something the
+   * URL should keep reasserting.
+   */
+  const [joinedFrom, setJoinedFrom] = React.useState(() => searchParams.get("joinedFrom") ?? "");
+  const [joinedTo, setJoinedTo] = React.useState(() => searchParams.get("joinedTo") ?? "");
 
   const [search, setSearch] = React.useState("");
   const [departmentId, setDepartmentId] = React.useState<string>("");
@@ -68,7 +81,7 @@ export default function EmployeesPage() {
   // Any filter change invalidates the current page number.
   React.useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, departmentId, status, showArchived]);
+  }, [debouncedSearch, departmentId, status, showArchived, joinedFrom, joinedTo]);
 
   const { data: departments } = useQuery({
     queryKey: ["departments"],
@@ -77,7 +90,7 @@ export default function EmployeesPage() {
   });
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["employees", { debouncedSearch, departmentId, status, page, showArchived }],
+    queryKey: ["employees", { debouncedSearch, departmentId, status, page, showArchived, joinedFrom, joinedTo }],
     queryFn: () =>
       listEmployees({
         page,
@@ -86,6 +99,8 @@ export default function EmployeesPage() {
         departmentId: departmentId || undefined,
         status: status || undefined,
         includeArchived: showArchived || undefined,
+        joinedFrom: joinedFrom || undefined,
+        joinedTo: joinedTo || undefined,
         sortBy: "employeeCode",
         sortOrder: "asc",
       }),
@@ -193,7 +208,24 @@ export default function EmployeesPage() {
           Show archived
         </label>
 
-        {(search || departmentId || status || showArchived) && (
+        {joinedFrom && (
+          <span className="flex items-center gap-2 rounded-lg border border-line bg-brand-tint px-3 py-2 text-[13px] text-brand-deep">
+            Joined this month
+            <button
+              type="button"
+              onClick={() => {
+                setJoinedFrom("");
+                setJoinedTo("");
+              }}
+              aria-label="Clear the joining filter"
+              className="rounded p-0.5 hover:bg-surface"
+            >
+              <X className="size-3.5" />
+            </button>
+          </span>
+        )}
+
+        {(search || departmentId || status || showArchived || joinedFrom) && (
           <Button
             variant="ghost"
             size="sm"
@@ -202,6 +234,8 @@ export default function EmployeesPage() {
               setDepartmentId("");
               setStatus("");
               setShowArchived(false);
+              setJoinedFrom("");
+              setJoinedTo("");
             }}
           >
             Clear
@@ -375,5 +409,17 @@ export default function EmployeesPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * useSearchParams opts the subtree into client rendering during prerender, so
+ * the page itself stays a thin shell around a boundary.
+ */
+export default function EmployeesPage() {
+  return (
+    <React.Suspense fallback={<Skeleton className="h-[420px] rounded-card" />}>
+      <EmployeesPageInner />
+    </React.Suspense>
   );
 }
