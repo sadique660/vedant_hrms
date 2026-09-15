@@ -440,6 +440,36 @@ function accruedBy(when, cycleStart, employee, perMonth) {
   return months > 0 ? months * perMonth : 0;
 }
 
+/**
+ * Which attendance rows count as allowance already spent.
+ *
+ * HALF_DAY is written by two unrelated things. Leave approval writes it for a
+ * half-day leave, and check-out writes it for someone who came in and left
+ * before a full day was up. Only the first is leave, but the status alone
+ * cannot tell them apart, so an employee who left early once was billed half a
+ * day of leave they never asked for.
+ *
+ * The punch is what separates them: a day taken as leave has nobody clocking
+ * in on it, and leave approval refuses to write over a day that does. So the
+ * allowance is spent on days the company paid for and the employee did not
+ * work, which is what the allowance is for.
+ *
+ * (A half-day leave taken on a morning that is then worked in the afternoon
+ * would fall outside this, but that day cannot be recorded today either - the
+ * approval skips any date already carrying a punch. Recording it properly
+ * needs the attendance row to name the leave request it came from.)
+ */
+const SPENT_STATUSES = ['ON_LEAVE', 'HALF_DAY'];
+
+function spentOnLeaveWhere(employeeId, cycle) {
+  return {
+    employeeId,
+    date: { gte: cycle.start, lt: cycle.end },
+    status: { in: SPENT_STATUSES },
+    checkInAt: null,
+  };
+}
+
 /** The two settings the paid-leave rules are built from. */
 async function paidLeaveConfig() {
   const config = await settingsService.getMany({
@@ -495,11 +525,7 @@ async function resolvePaidDates(tx, { employeeId, chargedDates, leaveType }) {
        * let the balance and the payslip disagree.
        */
       const already = await tx.attendance.aggregate({
-        where: {
-          employeeId,
-          date: { gte: cycle.start, lt: cycle.end },
-          status: { in: ['ON_LEAVE', 'HALF_DAY'] },
-        },
+        where: spentOnLeaveWhere(employeeId, cycle),
         _sum: { payableDayValue: true },
       });
       spentByCycle.set(key, Number(already._sum.payableDayValue ?? 0));
@@ -540,11 +566,7 @@ async function getPaidLeaveAllowance(employeeId, when = new Date(), client = pri
     : 0;
 
   const already = await client.attendance.aggregate({
-    where: {
-      employeeId,
-      date: { gte: cycle.start, lt: cycle.end },
-      status: { in: ['ON_LEAVE', 'HALF_DAY'] },
-    },
+    where: spentOnLeaveWhere(employeeId, cycle),
     _sum: { payableDayValue: true },
   });
 
