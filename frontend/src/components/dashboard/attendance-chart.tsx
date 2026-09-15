@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Bar,
   BarChart,
@@ -57,13 +58,15 @@ export function AttendanceChart({ data }: AttendanceChartProps) {
             Last 7 days · {average}% average
           </p>
         </div>
-        <button
-          type="button"
-          className="grid size-7 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink"
-          aria-label="Attendance report options"
+        {/* The card summarises a week; this opens the month behind it. */}
+        <Link
+          href="/attendance/report"
+          className="grid size-7 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          aria-label="Open the full attendance report"
+          title="Full report"
         >
           <MoreHorizontal className="size-4" />
-        </button>
+        </Link>
       </CardHeader>
 
       <CardContent className="flex-1">
