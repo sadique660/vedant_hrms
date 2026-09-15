@@ -3,6 +3,7 @@ import {
   View,
   StyleSheet,
   Pressable,
+  Image,
 } from 'react-native';
 import { Text, TextInput } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
@@ -60,15 +61,21 @@ export default function LoginScreen() {
           <View style={styles.glowA} />
           <View style={styles.glowB} />
 
-          <View style={styles.logoRow}>
-            <View style={styles.logoMark}>
-              <Ionicons name="navigate" size={20} color={colors.accent} />
-            </View>
-            <View>
-              <Text style={styles.logoText}>Vedant Asset</Text>
-              <Text style={styles.logoSub}>PARTNERS</Text>
-            </View>
-          </View>
+          {/*
+            The official lockup, not a rebuild of it.
+
+            `logo-on-dark.png` is the same artwork with the wordmark lifted to
+            white: the supplied file is dark grey, which all but disappears on
+            this navy panel. The arrow keeps its orange, so the mark still
+            reads as the company's own.
+          */}
+          <Image
+            source={require('@/assets/images/logo-on-dark.png')}
+            style={styles.logo}
+            resizeMode="contain"
+            accessibilityRole="image"
+            accessibilityLabel="Vedant Asset Partners"
+          />
 
           <Text style={styles.heroTitle}>Your workday, in your pocket.</Text>
           <Text style={styles.heroBody}>
@@ -200,17 +207,8 @@ const styles = StyleSheet.create({
     borderRadius: 95,
     backgroundColor: 'rgba(255,255,255,0.05)',
   },
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 30 },
-  logoMark: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoText: { color: '#FFFFFF', fontSize: 15, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: -0.2 },
-  logoSub: { color: 'rgba(255,255,255,0.55)', fontSize: 9.5, fontFamily: fonts.bold, fontWeight: '700', letterSpacing: 3 },
+  /* 4:1 artwork - the height decides it, the width follows. */
+  logo: { width: 176, height: 44, marginBottom: 30 },
   heroTitle: {
     color: '#FFFFFF',
     fontSize: 23,

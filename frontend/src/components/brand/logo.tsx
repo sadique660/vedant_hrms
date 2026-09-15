@@ -21,13 +21,13 @@ interface LogoProps {
 /**
  * The official Vedant Asset Partners lockup.
  *
- * The artwork's wordmark is dark grey, which all but disappears on the dark
- * surface. `invert` lifts it to light grey, and `hue-rotate(180deg)` puts the
- * orange arrow back to orange after the inversion flips it to blue — the two
- * together keep both halves legible without needing a second asset file.
- *
- * If a dedicated dark-mode file ever lands (e.g. logo-img-dark.png), drop the
- * filter classes and swap the src on `.dark` instead.
+ * Two files, not one filtered file. The supplied artwork has a dark grey
+ * wordmark that all but disappears on a dark surface, and the trick that used
+ * to stand in for a second asset — `invert` to lift the wordmark, then
+ * `hue-rotate(180deg)` to undo what the inversion did to the arrow — could not
+ * put the arrow back where it started: #f58220 came out #cd5a00, a burnt brown
+ * that is not the company's colour. `logo-img-dark.png` is the same artwork
+ * with the wordmark lifted to white and the arrow left exactly alone.
  */
 export function Logo({
   height = 28,
@@ -35,19 +35,42 @@ export function Logo({
   className,
   priority = false,
 }: LogoProps) {
+  const common = {
+    alt: "Vedant Asset Partners",
+    width: LOGO_W,
+    height: LOGO_H,
+    priority,
+    style: { height, width: "auto" as const },
+  };
+
+  // A surface that is dark in both themes only ever wants the light artwork.
+  if (onDark) {
+    return (
+      <Image
+        {...common}
+        src="/logo-img-dark.png"
+        className={cn("select-none", className)}
+      />
+    );
+  }
+
+  /*
+   * Both are rendered and the theme picks one, rather than reading the theme in
+   * JS: the theme class is applied on the client, so a component that branched
+   * on it would flash the wrong logo on first paint.
+   */
   return (
-    <Image
-      src="/logo-img.png"
-      alt="Vedant Asset Partners"
-      width={LOGO_W}
-      height={LOGO_H}
-      priority={priority}
-      style={{ height, width: "auto" }}
-      className={cn(
-        "select-none",
-        onDark ? "invert hue-rotate-180" : "dark:invert dark:hue-rotate-180",
-        className,
-      )}
-    />
+    <>
+      <Image
+        {...common}
+        src="/logo-img.png"
+        className={cn("select-none dark:hidden", className)}
+      />
+      <Image
+        {...common}
+        src="/logo-img-dark.png"
+        className={cn("hidden select-none dark:block", className)}
+      />
+    </>
   );
 }
