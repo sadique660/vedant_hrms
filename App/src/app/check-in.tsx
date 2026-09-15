@@ -62,6 +62,16 @@ export default function CheckInScreen() {
   const [selfie, setSelfie] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<string | null>(null);
+  /*
+   * Which punch actually went through.
+   *
+   * The success screen cannot ask `isCheckout` what just happened: the punch
+   * invalidates today's attendance, the refetch flips `canCheckOut` to the
+   * NEXT legal punch, and the heading ends up naming the opposite of what the
+   * employee just did - "Checked out" over a check-in. So the answer is frozen
+   * here at the moment of the punch and read back untouched.
+   */
+  const [punchedOut, setPunchedOut] = React.useState(false);
 
   const today = useQuery({ queryKey: ['attendance', 'today'], queryFn: getToday });
 
@@ -275,6 +285,7 @@ export default function CheckInScreen() {
       }
 
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setPunchedOut(isCheckout);
       setResult(res?.message ?? (isCheckout ? 'Checked out.' : 'Checked in.'));
       if (trackingNote) setError(trackingNote);
       setPhase('done');
@@ -319,7 +330,7 @@ export default function CheckInScreen() {
         <View style={styles.successRing}>
           <Ionicons name="checkmark" size={46} color="#FFFFFF" />
         </View>
-        <Text style={styles.successTitle}>{isCheckout ? 'Checked out' : 'Checked in'}</Text>
+        <Text style={styles.successTitle}>{punchedOut ? 'Checked out' : 'Checked in'}</Text>
         <Text style={styles.successBody}>{result}</Text>
         <Text style={styles.successTime}>{formatTime(new Date())}</Text>
 
