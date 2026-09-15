@@ -10,6 +10,7 @@ const {
   aadhaarNumber,
   ifscCode,
   optional,
+  clearable,
   listQuery,
   uuid,
 } = require('../../utils/validators');
@@ -153,10 +154,55 @@ const createEmployeeSchema = z
     { message: 'Employee must be at least 14 years old', path: ['dateOfBirth'] }
   );
 
+/*
+ * Fields an edit may erase.
+ *
+ * On create, an empty box means "nothing to say" and is discarded. On an edit
+ * it is an instruction — the middle name that was there is to go — so these
+ * accept null and pass it through to be cleared. Everything not listed keeps
+ * the create behaviour, where blank still means "leave alone".
+ */
+const erasable = {
+  middleName: clearable(z.string().trim().max(80)),
+  personalEmail: clearable(email),
+  phone: clearable(phone),
+  alternatePhone: clearable(phone),
+  dateOfBirth: clearable(dateOnly),
+  gender: clearable(z.enum(GENDERS)),
+  maritalStatus: clearable(z.enum(MARITAL)),
+  bloodGroup: clearable(z.enum(BLOOD)),
+  nationality: clearable(z.string().trim().max(80)),
+
+  panNumber: clearable(panNumber),
+  aadhaarNumber: clearable(aadhaarNumber),
+  uanNumber: clearable(z.string().trim().max(24)),
+  pfNumber: clearable(z.string().trim().max(32)),
+  esiNumber: clearable(z.string().trim().max(32)),
+
+  currentAddressLine1: clearable(z.string().trim().max(255)),
+  currentAddressLine2: clearable(z.string().trim().max(255)),
+  currentCity: clearable(z.string().trim().max(120)),
+  currentState: clearable(z.string().trim().max(120)),
+  currentCountry: clearable(z.string().trim().max(120)),
+  currentPostalCode: clearable(z.string().trim().max(20)),
+  permanentAddressLine1: clearable(z.string().trim().max(255)),
+  permanentAddressLine2: clearable(z.string().trim().max(255)),
+  permanentCity: clearable(z.string().trim().max(120)),
+  permanentState: clearable(z.string().trim().max(120)),
+  permanentCountry: clearable(z.string().trim().max(120)),
+  permanentPostalCode: clearable(z.string().trim().max(20)),
+
+  confirmationDate: clearable(dateOnly),
+  departmentId: clearable(uuid),
+  designationId: clearable(uuid),
+  officeLocationId: clearable(uuid),
+};
+
 const updateEmployeeSchema = z
   .object({
     ...personal,
     ...official,
+    ...erasable,
     // Every field is optional on update.
     firstName: personal.firstName.optional(),
     lastName: personal.lastName.optional(),

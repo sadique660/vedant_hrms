@@ -270,7 +270,11 @@ export default function EditEmployeePage() {
       const put = (key: keyof FormValues) => {
         if (!changed(key)) return;
         const value = values[key];
-        // "" clears an optional field; the API reads undefined as "not provided".
+        /*
+          An emptied box is an instruction to erase, so it is sent as null.
+          A field left out of the patch entirely is the other case — leave it
+          alone — and the two must not collapse into each other.
+        */
         patch[key as string] = value === "" ? null : value;
       };
 

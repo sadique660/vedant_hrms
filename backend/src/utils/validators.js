@@ -69,6 +69,20 @@ const ifscCode = z
 const optional = (schema) =>
   z.preprocess((value) => (value === '' || value === null ? undefined : value), schema.optional());
 
+/**
+ * Optional, and explicitly clearable.
+ *
+ * `optional` folds "" and null into undefined, which reads as "not provided" —
+ * right for a create, and wrong for an edit, where erasing a field is a
+ * deliberate instruction. It made a middle name impossible to remove once set:
+ * the empty box arrived looking exactly like a field nobody touched.
+ *
+ * Here an empty string or null means null — clear it — while undefined still
+ * means leave it alone.
+ */
+const clearable = (schema) =>
+  z.preprocess((value) => (value === '' ? null : value), schema.nullable().optional());
+
 /** Standard list query: ?page=&limit=&sortBy=&sortOrder=&search= */
 const listQuery = z.object({
   page: z.coerce.number().int().positive().optional().default(1),
@@ -91,5 +105,6 @@ module.exports = {
   aadhaarNumber,
   ifscCode,
   optional,
+  clearable,
   listQuery,
 };
