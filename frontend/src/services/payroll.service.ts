@@ -110,6 +110,7 @@ export interface PayslipDetail {
     id: string;
     employeeCode: string;
     firstName: string;
+    fullName: string;
     lastName: string;
     workEmail: string;
     panNumber: string | null;

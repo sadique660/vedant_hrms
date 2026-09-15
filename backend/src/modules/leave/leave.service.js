@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const settingsService = require('../../services/settings.service');
@@ -248,6 +249,7 @@ async function apply(employeeId, payload, req) {
     select: {
       id: true,
       firstName: true,
+          middleName: true,
       lastName: true,
       workEmail: true,
       gender: true,
@@ -575,6 +577,7 @@ async function review(id, { approve, reviewNote }, req) {
         select: {
           id: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           workEmail: true,
           officeLocationId: true,
@@ -727,7 +730,7 @@ async function review(id, { approve, reviewNote }, req) {
   mailService
     .sendLeaveStatus({
       to: request.employee.workEmail,
-      fullName: `${request.employee.firstName} ${request.employee.lastName}`,
+      fullName: fullName(request.employee),
       leaveType: request.leaveType.name,
       startDate: fmt(request.startDate),
       endDate: fmt(request.endDate),
@@ -743,7 +746,7 @@ async function review(id, { approve, reviewNote }, req) {
     entityId: id,
     description:
       `${approve ? 'Approved' : 'Rejected'} ${days} day(s) of ${request.leaveType.name} for ` +
-      `${request.employee.firstName} ${request.employee.lastName}`,
+      fullName(request.employee),
     newValues: { status: approve ? 'APPROVED' : 'REJECTED', reviewNote },
   });
 
@@ -896,6 +899,7 @@ async function list(query, { employeeId } = {}) {
             id: true,
             employeeCode: true,
             firstName: true,
+            middleName: true,
             lastName: true,
             photoUrl: true,
             department: { select: { id: true, name: true } },
@@ -932,6 +936,7 @@ async function getById(id, actor) {
           id: true,
           employeeCode: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           photoUrl: true,
           workEmail: true,
@@ -967,6 +972,7 @@ async function getCalendar(query) {
           id: true,
           employeeCode: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           photoUrl: true,
           department: { select: { name: true } },

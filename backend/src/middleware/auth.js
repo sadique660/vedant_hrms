@@ -49,6 +49,7 @@ const authenticate = asyncHandler(async (req, _res, next) => {
           id: true,
           employeeCode: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           photoUrl: true,
           status: true,

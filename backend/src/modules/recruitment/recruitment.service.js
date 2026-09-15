@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { getPagination, getSorting } = require('../../utils/pagination');
@@ -103,7 +104,7 @@ function shapeApplication(application) {
     ...rest,
     // Uploaded CVs are stored site-relative; links the candidate pasted are not.
     resumeUrl: storageService.toPublicUrl(resumeUrl),
-    fullName: `${application.firstName} ${application.lastName}`,
+    fullName: fullName(application),
     currentCtc: currentCtc === null ? null : Number(currentCtc),
     expectedCtc: expectedCtc === null ? null : Number(expectedCtc),
     totalExperienceYears:
@@ -210,7 +211,7 @@ async function apply(jobPostingId, payload, req, resumeFile = null) {
   mailService
     .sendApplicationReceived({
       to: application.email,
-      fullName: `${application.firstName} ${application.lastName}`,
+      fullName: fullName(application),
       jobTitle: job.title,
       applicationCode: application.applicationCode,
     })
@@ -541,7 +542,7 @@ async function reject(id, payload, req) {
   if (payload.notifyCandidate) {
     const result = await mailService.sendApplicationRejected({
       to: application.email,
-      fullName: `${application.firstName} ${application.lastName}`,
+      fullName: fullName(application),
       jobTitle: application.jobPosting.title,
       reason: payload.rejectionReason,
     });
@@ -567,7 +568,7 @@ async function makeOffer(id, req) {
 
   const result = await mailService.sendOffer({
     to: application.email,
-    fullName: `${application.firstName} ${application.lastName}`,
+    fullName: fullName(application),
     jobTitle: application.jobPosting.title,
   });
 
@@ -626,7 +627,7 @@ async function scheduleInterview(applicationId, payload, req) {
   if (notifyCandidate) {
     const result = await mailService.sendInterviewInvitation({
       to: application.email,
-      fullName: `${application.firstName} ${application.lastName}`,
+      fullName: fullName(application),
       jobTitle: application.jobPosting.title,
       round: interview.round,
       scheduledAt: interview.scheduledAt,
@@ -840,7 +841,7 @@ async function hire(applicationId, payload, req) {
   if (payload.createLogin && payload.sendWelcomeEmail) {
     welcomeEmail = await mailService.sendWelcome({
       to: payload.workEmail,
-      fullName: `${application.firstName} ${application.lastName}`,
+      fullName: fullName(application),
       employeeCode: result.employee.employeeCode,
       temporaryPassword,
     });
@@ -850,7 +851,7 @@ async function hire(applicationId, payload, req) {
     mailService
       .sendOffer({
         to: application.email,
-        fullName: `${application.firstName} ${application.lastName}`,
+        fullName: fullName(application),
         jobTitle: job.title,
         dateOfJoining: payload.dateOfJoining,
       })

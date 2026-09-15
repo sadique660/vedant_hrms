@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const storageService = require('../../services/storage.service');
 const settingsService = require('../../services/settings.service');
 const geocodingService = require('../../services/geocoding.service');
@@ -300,6 +301,7 @@ async function getLiveBoard() {
           id: true,
           employeeCode: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           photoUrl: true,
           phone: true,
@@ -328,7 +330,7 @@ async function getLiveBoard() {
     return {
       id: e.id,
       employeeCode: e.employeeCode,
-      fullName: `${e.firstName} ${e.lastName}`,
+      fullName: fullName(e),
       photoUrl: storageService.mediaUrl(e.photoUrl),
       phone: e.phone,
       department: e.department ? e.department.name : null,
@@ -358,6 +360,7 @@ async function getEmployeeTrail(employeeId, { date } = {}) {
       id: true,
       employeeCode: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       photoUrl: true,
       phone: true,
@@ -413,7 +416,7 @@ async function getEmployeeTrail(employeeId, { date } = {}) {
     employee: {
       id: employee.id,
       employeeCode: employee.employeeCode,
-      fullName: `${employee.firstName} ${employee.lastName}`,
+      fullName: fullName(employee),
       photoUrl: storageService.mediaUrl(employee.photoUrl),
       phone: employee.phone,
       workMode: employee.workMode,

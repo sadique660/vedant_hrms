@@ -203,7 +203,7 @@ export default function LeaveRequestsPage() {
                     <AvatarImage src={request.employee.photoUrl} alt="" />
                   )}
                   <AvatarFallback>
-                    {getInitials(`${request.employee.firstName} ${request.employee.lastName}`)}
+                    {getInitials(request.employee.fullName)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
@@ -211,7 +211,7 @@ export default function LeaveRequestsPage() {
                     href={`/employees/${request.employee.id}`}
                     className="text-[15px] font-semibold text-ink hover:underline"
                   >
-                    {request.employee.firstName} {request.employee.lastName}
+                    {request.employee.fullName}
                   </Link>
                   <p className="truncate text-xs text-ink-muted">
                     {request.employee.employeeCode}

@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
@@ -718,6 +719,7 @@ async function getDaily(query) {
       id: true,
       employeeCode: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       photoUrl: true,
       workMode: true,
@@ -752,7 +754,7 @@ async function getDaily(query) {
       employee: {
         id: employee.id,
         employeeCode: employee.employeeCode,
-        fullName: `${employee.firstName} ${employee.lastName}`,
+        fullName: fullName(employee),
         photoUrl: storageService.mediaUrl(employee.photoUrl),
         department: employee.department,
         designation: employee.designation ? employee.designation.title : null,
@@ -852,7 +854,8 @@ async function requestRegularization(employeeId, payload, req) {
       requestedStatus: payload.requestedStatus,
       reason: payload.reason,
     },
-    include: { employee: { select: { firstName: true, lastName: true } } },
+    include: { employee: { select: { firstName: true,
+          middleName: true, lastName: true } } },
   });
 
   await notificationService.notifyAdmins({
@@ -974,7 +977,7 @@ async function reviewRegularization(id, { approve, reviewNote }, req) {
     entityId: id,
     description:
       `${approve ? 'Approved' : 'Rejected'} attendance correction for ` +
-      `${request.employee.firstName} ${request.employee.lastName}`,
+      fullName(request.employee),
   });
 
   return result;
@@ -997,7 +1000,8 @@ async function listRegularizations(query, { employeeId } = {}) {
       include: {
         attendance: { select: { date: true, checkInAt: true, checkOutAt: true, status: true } },
         employee: {
-          select: { id: true, employeeCode: true, firstName: true, lastName: true, photoUrl: true },
+          select: { id: true, employeeCode: true, firstName: true,
+          middleName: true, lastName: true, photoUrl: true },
         },
         reviewer: { select: { id: true, email: true } },
       },

@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
@@ -50,7 +51,8 @@ const LIST_INCLUDE = (userId) => ({
     select: {
       id: true,
       email: true,
-      employee: { select: { firstName: true, lastName: true, photoUrl: true } },
+      employee: { select: { firstName: true,
+          middleName: true, lastName: true, photoUrl: true } },
     },
   },
   reads: userId ? { where: { userId }, select: { id: true, readAt: true }, take: 1 } : false,
@@ -71,7 +73,7 @@ function shape(notice, { userId } = {}) {
           id: createdBy.id,
           email: createdBy.email,
           name: createdBy.employee
-            ? `${createdBy.employee.firstName} ${createdBy.employee.lastName}`
+            ? fullName(createdBy.employee)
             : createdBy.email,
           photoUrl: createdBy.employee ? createdBy.employee.photoUrl : null,
         }
@@ -170,7 +172,8 @@ async function getById(id, { user, isAdmin }) {
         ? {
             include: {
               employee: {
-                select: { id: true, employeeCode: true, firstName: true, lastName: true },
+                select: { id: true, employeeCode: true, firstName: true,
+          middleName: true, lastName: true },
               },
             },
           }
@@ -230,6 +233,7 @@ async function getReadReceipts(id) {
         id: true,
         employeeCode: true,
         firstName: true,
+        middleName: true,
         lastName: true,
         photoUrl: true,
         department: { select: { name: true } },
@@ -245,7 +249,7 @@ async function getReadReceipts(id) {
     employee: {
       id: employee.id,
       employeeCode: employee.employeeCode,
-      fullName: `${employee.firstName} ${employee.lastName}`,
+      fullName: fullName(employee),
       photoUrl: storageService.mediaUrl(employee.photoUrl),
       department: employee.department ? employee.department.name : null,
     },

@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const { getPagination, getSorting } = require('../../utils/pagination');
@@ -12,6 +13,7 @@ const HEAD_SELECT = {
     id: true,
     employeeCode: true,
     firstName: true,
+    middleName: true,
     lastName: true,
     photoUrl: true,
     designation: { select: { title: true } },
@@ -26,7 +28,7 @@ function shape(department) {
       ? {
           id: head.id,
           employeeCode: head.employeeCode,
-          fullName: `${head.firstName} ${head.lastName}`,
+          fullName: fullName(head),
           photoUrl: storageService.mediaUrl(head.photoUrl),
           designation: head.designation ? head.designation.title : null,
         }

@@ -1,6 +1,7 @@
 'use strict';
 
 const dayjs = require('dayjs');
+const { fullName } = require('../../utils/name');
 const utc = require('dayjs/plugin/utc');
 dayjs.extend(utc);
 
@@ -63,6 +64,7 @@ async function listCelebrations({ days = 30, viewerUserId = null } = {}) {
       select: {
         id: true,
         firstName: true,
+        middleName: true,
         lastName: true,
         photoUrl: true,
         dateOfBirth: true,
@@ -79,7 +81,7 @@ async function listCelebrations({ days = 30, viewerUserId = null } = {}) {
   for (const employee of employees) {
     const person = {
       employeeId: employee.id,
-      fullName: `${employee.firstName} ${employee.lastName}`,
+      fullName: fullName(employee),
       photoUrl: storageService.mediaUrl(employee.photoUrl),
       designation: employee.designation ? employee.designation.title : null,
       department: employee.department ? employee.department.name : null,
@@ -225,7 +227,8 @@ async function listWishes(key) {
           id: true,
           email: true,
           employee: {
-            select: { firstName: true, lastName: true, photoUrl: true },
+            select: { firstName: true,
+          middleName: true, lastName: true, photoUrl: true },
           },
         },
       },
@@ -242,7 +245,7 @@ async function listWishes(key) {
           id: wish.sender.id,
           // A deleted employee keeps their wishes; fall back to the login name.
           fullName: wish.sender.employee
-            ? `${wish.sender.employee.firstName} ${wish.sender.employee.lastName}`
+            ? fullName(wish.sender.employee)
             : wish.sender.email,
           photoUrl: wish.sender.employee
             ? storageService.mediaUrl(wish.sender.employee.photoUrl)
@@ -286,7 +289,8 @@ async function getCelebration(key, viewerUserId) {
 
   const employee = await prisma.employee.findUnique({
     where: { id: target.employeeId },
-    select: { firstName: true, lastName: true, photoUrl: true, dateOfBirth: true, dateOfJoining: true },
+    select: { firstName: true,
+          middleName: true, lastName: true, photoUrl: true, dateOfBirth: true, dateOfJoining: true },
   });
   if (!employee) throw ApiError.notFound('Celebration not found');
 
@@ -295,9 +299,9 @@ async function getCelebration(key, viewerUserId) {
     key,
     kind: target.kind,
     employeeId: target.employeeId,
-    fullName: `${employee.firstName} ${employee.lastName}`,
+    fullName: fullName(employee),
     photoUrl: storageService.mediaUrl(employee.photoUrl),
-    title: `${employee.firstName} ${employee.lastName}`,
+    title: fullName(employee),
     date: source ? dayjs(source).utc().year(target.year).format('YYYY-MM-DD') : null,
     year: target.year,
     daysAway: null,
@@ -352,7 +356,7 @@ async function addWish({ key, senderUserId, message, emoji }, req) {
     if (!source) throw ApiError.badRequest('That date is not recorded for this employee');
 
     recipientId = employee.id;
-    recipientName = `${employee.firstName} ${employee.lastName}`;
+    recipientName = fullName(employee);
     occasionDate = now.add(daysUntil(source, now), 'day');
   }
 
@@ -445,7 +449,8 @@ async function listPastCelebrations({ limit = 40, viewerUserId = null } = {}) {
     employeeIds.length
       ? prisma.employee.findMany({
           where: { id: { in: employeeIds } },
-          select: { id: true, firstName: true, lastName: true, photoUrl: true, dateOfBirth: true, dateOfJoining: true },
+          select: { id: true, firstName: true,
+          middleName: true, lastName: true, photoUrl: true, dateOfBirth: true, dateOfJoining: true },
         })
       : [],
     celebrationIds.length
@@ -498,7 +503,7 @@ async function listPastCelebrations({ limit = 40, viewerUserId = null } = {}) {
     const on = dayjs(source).utc().year(group.year);
     if (!on.isBefore(now, 'day')) continue;
 
-    const fullName = `${employee.firstName} ${employee.lastName}`;
+    const fullName = fullName(employee);
     const years = group.year - dayjs(employee.dateOfJoining).utc().year();
 
     entries.push({

@@ -4,6 +4,7 @@ const { prisma } = require('../../config/prisma');
 const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
+const { fullName } = require('../../utils/name');
 const { getPagination, getSorting } = require('../../utils/pagination');
 const { generateEmployeeCode } = require('../../utils/codes');
 const { hashPassword, generateTemporaryPassword } = require('../../utils/password');
@@ -35,9 +36,7 @@ const LIST_SELECT = {
   user: { select: { id: true, email: true, role: true, isActive: true, lastLoginAt: true } },
 };
 
-function fullName(employee) {
-  return [employee.firstName, employee.lastName].filter(Boolean).join(' ');
-}
+
 
 function shapeListItem(employee) {
   return {

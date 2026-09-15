@@ -231,7 +231,10 @@ export default function NewEmployeePage() {
         values.bankName && values.accountNumber && values.ifscCode
           ? {
               accountHolderName:
-                values.accountHolderName || `${values.firstName} ${values.lastName}`,
+                values.accountHolderName ||
+              [values.firstName, values.middleName, values.lastName]
+                .filter(Boolean)
+                .join(' '),
               bankName: values.bankName,
               accountNumber: values.accountNumber,
               ifscCode: values.ifscCode,

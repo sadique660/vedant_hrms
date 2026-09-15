@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const storageService = require('../../services/storage.service');
 const { summariseStatusCounts } = require('../../config/constants');
 const ApiError = require('../../utils/ApiError');
@@ -227,6 +228,7 @@ async function getEmployeePayroll({ limit = 10, search } = {}) {
       id: true,
       employeeCode: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       workEmail: true,
       photoUrl: true,
@@ -257,7 +259,7 @@ async function getEmployeePayroll({ limit = 10, search } = {}) {
     return {
       id: employee.id,
       employeeCode: employee.employeeCode,
-      fullName: `${employee.firstName} ${employee.lastName}`,
+      fullName: fullName(employee),
       photoUrl: storageService.mediaUrl(employee.photoUrl),
       email: employee.workEmail,
       position: employee.designation ? employee.designation.title : '—',
@@ -287,6 +289,7 @@ async function getUpcomingOccasions(days = 7, viewerUserId = null) {
     select: {
       id: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       photoUrl: true,
       dateOfBirth: true,
@@ -309,7 +312,7 @@ async function getUpcomingOccasions(days = 7, viewerUserId = null) {
   for (const employee of employees) {
     const base = {
       id: employee.id,
-      fullName: `${employee.firstName} ${employee.lastName}`,
+      fullName: fullName(employee),
       photoUrl: storageService.mediaUrl(employee.photoUrl),
       designation: employee.designation ? employee.designation.title : null,
       department: employee.department ? employee.department.name : null,
@@ -380,6 +383,7 @@ async function sendWish({ recipientId, senderUserId, occasion = 'BIRTHDAY', mess
     select: {
       id: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       dateOfBirth: true,
       dateOfJoining: true,
@@ -427,10 +431,11 @@ async function sendWish({ recipientId, senderUserId, occasion = 'BIRTHDAY', mess
   if (recipient.user) {
     const sender = await prisma.user.findUnique({
       where: { id: senderUserId },
-      select: { employee: { select: { firstName: true, lastName: true } }, email: true },
+      select: { employee: { select: { firstName: true,
+          middleName: true, lastName: true } }, email: true },
     });
     const senderName = sender && sender.employee
-      ? `${sender.employee.firstName} ${sender.employee.lastName}`
+      ? fullName(sender.employee)
       : sender
         ? sender.email
         : 'A colleague';
@@ -554,6 +559,7 @@ async function getEmployeeDashboard(userId, employeeId) {
     select: {
       id: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       employeeCode: true,
       photoUrl: true,
@@ -599,7 +605,7 @@ async function getEmployeeDashboard(userId, employeeId) {
   return {
     employee: {
       ...employee,
-      fullName: `${employee.firstName} ${employee.lastName}`,
+      fullName: fullName(employee),
     },
     leaveBalances: leaveBalances.map((balance) => {
       const allocated = Number(balance.allocated);

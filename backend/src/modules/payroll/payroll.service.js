@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
 const { getPagination } = require('../../utils/pagination');
@@ -128,6 +129,7 @@ async function gatherPayrollInputs(periodStart, periodEnd) {
       id: true,
       employeeCode: true,
       firstName: true,
+      middleName: true,
       lastName: true,
       workEmail: true,
       dateOfJoining: true,
@@ -188,7 +190,7 @@ async function preview({ month, year, extras = {} }) {
       excluded.push({
         employeeId: employee.id,
         employeeCode: employee.employeeCode,
-        fullName: `${employee.firstName} ${employee.lastName}`,
+        fullName: fullName(employee),
         reason: 'No salary structure defined',
       });
       continue;
@@ -212,7 +214,7 @@ async function preview({ month, year, extras = {} }) {
       employee: {
         id: employee.id,
         employeeCode: employee.employeeCode,
-        fullName: `${employee.firstName} ${employee.lastName}`,
+        fullName: fullName(employee),
         workEmail: employee.workEmail,
         hasBankAccount: employee.bankDetails.length > 0,
       },
@@ -439,6 +441,7 @@ async function markPaid(id, req) {
           employee: {
             select: {
               firstName: true,
+              middleName: true,
               lastName: true,
               workEmail: true,
               user: { select: { id: true } },
@@ -481,7 +484,7 @@ async function markPaid(id, req) {
     mailService
       .sendPayslipReady({
         to: slip.employee.workEmail,
-        fullName: `${slip.employee.firstName} ${slip.employee.lastName}`,
+        fullName: fullName(slip.employee),
         month: MONTHS[run.month - 1],
         year: run.year,
         netPay: Number(slip.netPay).toLocaleString('en-IN'),
@@ -576,6 +579,7 @@ async function getRun(id) {
               id: true,
               employeeCode: true,
               firstName: true,
+              middleName: true,
               lastName: true,
               photoUrl: true,
               department: { select: { name: true } },
@@ -598,7 +602,7 @@ async function getRun(id) {
     totalEmployerCost: Number(run.totalEmployerCost),
     payslips: run.payslips.map((slip) => ({
       ...slip,
-      fullName: `${slip.employee.firstName} ${slip.employee.lastName}`,
+      fullName: fullName(slip.employee),
       grossEarnings: Number(slip.grossEarnings),
       totalDeductions: Number(slip.totalDeductions),
       netPay: Number(slip.netPay),
@@ -618,6 +622,7 @@ async function getPayslip(id, actor) {
           id: true,
           employeeCode: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           workEmail: true,
           panNumber: true,
@@ -643,6 +648,9 @@ async function getPayslip(id, actor) {
 
   return {
     ...payslip,
+    // Composed here so the payslip does not have to assemble a name itself,
+    // and so a middle name appears on it like everywhere else.
+    employee: { ...payslip.employee, fullName: fullName(payslip.employee) },
     monthLabel: `${MONTHS[payslip.payrollRun.month - 1]} ${payslip.payrollRun.year}`,
     grossEarnings: Number(payslip.grossEarnings),
     netPay: Number(payslip.netPay),

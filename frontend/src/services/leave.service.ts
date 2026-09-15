@@ -65,6 +65,7 @@ export interface LeaveRequest {
     id: string;
     employeeCode: string;
     firstName: string;
+    fullName: string;
     lastName: string;
     photoUrl: string | null;
     department: { id: string; name: string } | null;

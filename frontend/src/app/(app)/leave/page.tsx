@@ -143,7 +143,7 @@ export default function LeavePage() {
                 </p>
                 <p className="text-xs text-ink-2">
                   {queue?.items[0]
-                    ? `Oldest: ${queue.items[0].employee.firstName} ${queue.items[0].employee.lastName} — ${queue.items[0].leaveType.name}`
+                    ? `Oldest: ${queue.items[0].employee.fullName} — ${queue.items[0].leaveType.name}`
                     : "Open the approval queue to review them."}
                 </p>
               </div>

@@ -135,7 +135,7 @@ export function PayslipView({ payslipId, onClose }: PayslipViewProps) {
                 <div>
                   <dt className="text-[11px] uppercase tracking-wider text-ink-muted">Employee</dt>
                   <dd className="text-ink">
-                    {data.employee.firstName} {data.employee.lastName}
+                    {data.employee.fullName}
                   </dd>
                 </div>
                 <div>

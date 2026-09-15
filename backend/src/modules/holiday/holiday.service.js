@@ -1,6 +1,7 @@
 'use strict';
 
 const { prisma } = require('../../config/prisma');
+const { fullName } = require('../../utils/name');
 const storageService = require('../../services/storage.service');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');
@@ -148,6 +149,7 @@ async function getCalendar(query, { user, isAdmin }) {
           id: true,
           employeeCode: true,
           firstName: true,
+          middleName: true,
           lastName: true,
           photoUrl: true,
           department: { select: { name: true } },
@@ -171,7 +173,7 @@ async function getCalendar(query, { user, isAdmin }) {
         employee: {
           id: request.employee.id,
           employeeCode: request.employee.employeeCode,
-          fullName: `${request.employee.firstName} ${request.employee.lastName}`,
+          fullName: fullName(request.employee),
           photoUrl: storageService.mediaUrl(request.employee.photoUrl),
           department: request.employee.department ? request.employee.department.name : null,
         },
