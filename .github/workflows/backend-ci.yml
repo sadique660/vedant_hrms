@@ -1,4 +1,4 @@
-name: HRMS Backend CI
+name: HRMS Backend CI/CD
 
 on:
   push:
@@ -37,3 +37,7 @@ jobs:
 
       - name: Run payroll tests
         run: npm run test:payroll
+
+      - name: Deploy to Render
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
